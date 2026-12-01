@@ -28,6 +28,9 @@ public class AppSettings
     /// <summary>TMDb v4 "API Read Access Token", sent as a Bearer token for movie lookup.</summary>
     public string TmdbApiReadAccessToken { get; set; } = string.Empty;
 
+    /// <summary>Optional per-PC default 3D format (HalfTab, FullTab, HalfSbs, FullSbs). Null = use profile.json.</summary>
+    public StereoStyle? DefaultStereoStyle { get; set; }
+
     public string ResolvedProfilePath => string.IsNullOrWhiteSpace(this.ProfilePath)
         ? Path.Combine(AppContext.BaseDirectory, "profile.json")
         : this.ProfilePath;

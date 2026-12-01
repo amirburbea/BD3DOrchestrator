@@ -97,12 +97,14 @@ public sealed class EncodeProfile : IEncodeProfile
         {
             this.MkvTitleTemplate = title;
         }
+        StereoStyle profileDefaultStyle = StereoStyle.HalfTab;
         if (root.TryGetProperty(nameof(this.DefaultStereoStyle), out JsonElement styleElem)
             && styleElem.GetString() is { Length: > 0 } styleName
             && Enum.TryParse(styleName, ignoreCase: true, out StereoStyle parsedStyle))
         {
-            this.DefaultStereoStyle = parsedStyle;
+            profileDefaultStyle = parsedStyle;
         }
+        this.DefaultStereoStyle = settings.DefaultStereoStyle ?? profileDefaultStyle;
         if (root.TryGetProperty(nameof(this.FullResX264Level), out JsonElement levelElem) && levelElem.GetString() is { Length: > 0 } fullResLevel)
         {
             this.FullResX264Level = fullResLevel;
@@ -126,7 +128,7 @@ public sealed class EncodeProfile : IEncodeProfile
         StringBuilder canon = new();
         canon.Append(this.OutputNameTemplate).Append('\n')
             .Append(this.MkvTitleTemplate).Append('\n')
-            .Append(this.DefaultStereoStyle).Append('\n')
+            .Append(profileDefaultStyle).Append('\n')
             .Append(this.FullResX264Level).Append('\n')
             .Append(this.Hevc.Nvenc.Cq).Append('/').Append(this.Hevc.Nvenc.ExtraQualityCq).Append('/').Append(this.Hevc.Nvenc.Flags).Append('\n')
             .Append(this.Hevc.Qsv.Icq).Append('/').Append(this.Hevc.Qsv.ExtraQualityIcq).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n');

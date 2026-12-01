@@ -52,4 +52,20 @@ public sealed class StereoStyleTests
         await Assert.That(profile.Hevc.Qsv.ExtraQualityIcq).IsEqualTo(14);
         await Assert.That(profile.Hevc.Qsv.VppFilter).IsEqualTo("-vf vpp");
     }
+
+    [Test]
+    public async Task EncodeProfile_AppSettingsDefaultStereoStyle_OverridesProfileDefault()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\app\profile.json", """{ "DefaultStereoStyle": "HalfTab", "Settings": {} }""");
+        AppSettings settings = new()
+        {
+            ProfilePath = @"C:\app\profile.json",
+            DefaultStereoStyle = StereoStyle.FullSbs
+        };
+
+        EncodeProfile profile = new(settings, fs);
+
+        await Assert.That(profile.DefaultStereoStyle).IsEqualTo(StereoStyle.FullSbs);
+    }
 }
