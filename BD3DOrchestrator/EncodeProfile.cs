@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,15 +11,21 @@ namespace BD3DOrchestrator;
 
 public sealed record NvencProfile(
     int Cq = 19,
-    int ExtraQualityCq = 18,
-    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -rc vbr -cq {quality} -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709");
+    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -rc vbr -cq {quality} -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
+{
+    /// <summary>One CQ step below <see cref="Cq"/>, as Extra Quality is for x264 CRF. Never below 1: <c>-cq 0</c> means "auto".</summary>
+    public int ExtraQualityCq => Math.Max(1, this.Cq - 1);
+}
 
 public sealed record QsvProfile(
     int Icq = 16,
-    int ExtraQualityIcq = 15,
     string SoftwareFilter = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\"",
     string VppFilter = "-init_hw_device dxva2=dx -init_hw_device qsv=hw@dx -filter_hw_device hw -vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=nv12,hwupload=extra_hw_frames=16,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\"",
-    string Flags = "{filter} -c:v hevc_qsv -low_power 0 -preset veryslow -global_quality {quality} -extbrc 1 -look_ahead_depth 32 -bf 4 -b_strategy 1 -adaptive_i 1 -adaptive_b 1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709");
+    string Flags = "{filter} -c:v hevc_qsv -low_power 0 -preset veryslow -global_quality {quality} -extbrc 1 -look_ahead_depth 32 -bf 4 -b_strategy 1 -adaptive_i 1 -adaptive_b 1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
+{
+    /// <summary>One ICQ step below <see cref="Icq"/>, as Extra Quality is for x264 CRF. Never below 1, the lowest ICQ.</summary>
+    public int ExtraQualityIcq => Math.Max(1, this.Icq - 1);
+}
 
 public sealed record HevcProfile(NvencProfile Nvenc, QsvProfile Qsv)
 {
@@ -125,13 +132,13 @@ public sealed class EncodeProfile : IEncodeProfile
             }
         }
         // Hash only what affects output, so comments, whitespace and the order of the settings don't change it.
+        // DefaultStereoStyle is left out: it only preselects the UI, and each run records its own stereo_style.
         StringBuilder canon = new();
         canon.Append(this.OutputNameTemplate).Append('\n')
             .Append(this.MkvTitleTemplate).Append('\n')
-            .Append(profileDefaultStyle).Append('\n')
             .Append(this.FullResX264Level).Append('\n')
-            .Append(this.Hevc.Nvenc.Cq).Append('/').Append(this.Hevc.Nvenc.ExtraQualityCq).Append('/').Append(this.Hevc.Nvenc.Flags).Append('\n')
-            .Append(this.Hevc.Qsv.Icq).Append('/').Append(this.Hevc.Qsv.ExtraQualityIcq).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n');
+            .Append(this.Hevc.Nvenc.Cq).Append('/').Append(this.Hevc.Nvenc.Flags).Append('\n')
+            .Append(this.Hevc.Qsv.Icq).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n');
         foreach ((string key, string value) in this._settings.OrderBy(setting => setting.Key, StringComparer.Ordinal))
         {
             canon.Append(key).Append('=').Append(value).Append('\n');
@@ -154,7 +161,6 @@ public sealed class EncodeProfile : IEncodeProfile
             nvenc = nvenc with
             {
                 Cq = ReadInt(nvencElem, nameof(NvencProfile.Cq), nvenc.Cq),
-                ExtraQualityCq = ReadInt(nvencElem, nameof(NvencProfile.ExtraQualityCq), nvenc.ExtraQualityCq),
                 Flags = ReadString(nvencElem, nameof(NvencProfile.Flags), nvenc.Flags)
             };
         }
@@ -163,13 +169,24 @@ public sealed class EncodeProfile : IEncodeProfile
             qsv = qsv with
             {
                 Icq = ReadInt(qsvElem, nameof(QsvProfile.Icq), qsv.Icq),
-                ExtraQualityIcq = ReadInt(qsvElem, nameof(QsvProfile.ExtraQualityIcq), qsv.ExtraQualityIcq),
                 SoftwareFilter = ReadString(qsvElem, nameof(QsvProfile.SoftwareFilter), qsv.SoftwareFilter),
                 VppFilter = ReadString(qsvElem, nameof(QsvProfile.VppFilter), qsv.VppFilter),
                 Flags = ReadString(qsvElem, nameof(QsvProfile.Flags), qsv.Flags)
             };
         }
+        RequirePlaceholders("Hevc.Nvenc.Flags", nvenc.Flags, "{quality}");
+        RequirePlaceholders("Hevc.Qsv.Flags", qsv.Flags, "{filter}", "{quality}");
         return new HevcProfile(nvenc, qsv);
+
+        // Without these the encode would silently run with no quality setting (or no color/format filter).
+        static void RequirePlaceholders(string name, string flags, params string[] placeholders)
+        {
+            string[] missing = [.. placeholders.Where(placeholder => !flags.Contains(placeholder, StringComparison.Ordinal))];
+            if (missing.Length > 0)
+            {
+                throw new InvalidDataException($"profile.json {name} must contain {string.Join(" and ", missing)}.");
+            }
+        }
 
         static int ReadInt(JsonElement obj, string name, int fallback) =>
             obj.TryGetProperty(name, out JsonElement elem) && elem.ValueKind is JsonValueKind.Number && elem.TryGetInt32(out int v) ? v : fallback;

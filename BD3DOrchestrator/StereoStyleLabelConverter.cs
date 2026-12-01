@@ -26,8 +26,6 @@ public sealed class StereoStyleLabelConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is StereoStyle style ? Format(style) : DependencyProperty.UnsetValue;
 
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is string text && Enum.TryParse(text.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out StereoStyle style)
-            ? style
-            : DependencyProperty.UnsetValue;
+    // One-way: the ComboBox binds the StereoStyle values themselves, never the labels.
+    object IValueConverter.ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => DependencyProperty.UnsetValue;
 }

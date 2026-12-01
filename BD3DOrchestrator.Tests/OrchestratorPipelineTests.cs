@@ -46,7 +46,7 @@ public sealed class OrchestratorPipelineTests
         fs.AddFile(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json", """["--output","D:\\Out\\Orig.mkv","--title","Orig"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        pipeline.ApplyOutputNaming(ProjectDir, "Tron: Legacy");
+        pipeline.ApplyOutputNaming(ProjectDir, "Tron: Legacy", StereoStyle.HalfTab);
 
         await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|D:\Out\Tron Legacy.3d.tab.mkv|--title|Tron: Legacy (3D)");
         await Assert.That(ReadArgs(fs, @"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json")).IsEqualTo(@"--output|D:\Out\Tron Legacy.3d.tab.custom.mkv|--title|Tron: Legacy (3D)");
@@ -400,7 +400,7 @@ public sealed class OrchestratorPipelineTests
         fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Half-T&B (x265)","--stereo-mode","0:3","--language","0:eng","--default-duration","0:24000/1001p","MKV3D_3D.265"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        pipeline.PatchForNvenc(@"P:\Proj\MKV3D", cq: 19);
+        pipeline.PatchForNvenc(@"P:\Proj\MKV3D", cq: 19, StereoStyle.HalfTab);
 
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains(@"""C:\tools\ffmpeg.exe"" -y -i ""__ENCODE_3D_MOVIE.avs"" -vf ""setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le"" -c:v hevc_nvenc");
@@ -466,7 +466,7 @@ public sealed class OrchestratorPipelineTests
         fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Half-T&B (x265)","--stereo-mode","0:3","--language","0:eng","--default-duration","0:24000/1001p","MKV3D_3D.265"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        pipeline.PatchForQsv(@"P:\Proj\MKV3D", icq: 16);
+        pipeline.PatchForQsv(@"P:\Proj\MKV3D", icq: 16, useVpp: false, StereoStyle.HalfTab);
 
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains(@"""C:\tools\ffmpeg.exe"" -y -i ""__ENCODE_3D_MOVIE.avs"" -vf ""setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le"" -c:v hevc_qsv");
@@ -529,7 +529,7 @@ public sealed class OrchestratorPipelineTests
             """);
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        pipeline.PatchForQsv(@"P:\Proj\MKV3D", icq: 17, useVpp: true);
+        pipeline.PatchForQsv(@"P:\Proj\MKV3D", icq: 17, useVpp: true, StereoStyle.HalfTab);
 
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains("-init_hw_device dxva2=dx -init_hw_device qsv=hw@dx -filter_hw_device hw");

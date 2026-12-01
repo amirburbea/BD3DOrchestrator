@@ -45,7 +45,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// suffixes) and MKV segment title in the mux option files with the profile's naming template.
     /// The output directory chosen by BD3D2MK3D is preserved.
     /// </summary>
-    public void ApplyOutputNaming(string projectMkv3dDir, string title, StereoStyle stereoStyle = StereoStyle.HalfTab)
+    public void ApplyOutputNaming(string projectMkv3dDir, string title, StereoStyle stereoStyle)
     {
         string cleanTitle = PathMethods.SanitizeFileName(title);
         foreach (string name in _mux3DOptionsFiles)
@@ -407,7 +407,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// Rewrites a BD3D2MK3D project generated with <c>use_x265=1</c> to encode 10-bit HEVC via ffmpeg's <c>hevc_nvenc</c>,
     /// and updates <c>__TAGS_3D.xml</c> + the video track name in <c>__MUX_3D_OPTIONS.json</c> so MediaInfo stays accurate.
     /// </summary>
-    public void PatchForNvenc(string projectMkv3dDir, int cq, StereoStyle stereoStyle = StereoStyle.HalfTab)
+    public void PatchForNvenc(string projectMkv3dDir, int cq, StereoStyle stereoStyle)
     {
         string nvencFlags = profile.Hevc.Nvenc.Flags.Replace("{quality}", cq.ToString(System.Globalization.CultureInfo.InvariantCulture));
         this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQ {cq})", $"0:{stereoStyle.TrackPrefix()} (HEVC 10-bit NVENC CQ {cq})");
@@ -417,7 +417,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// Rewrites a BD3D2MK3D project generated with <c>use_x265=1</c> to encode 10-bit HEVC via ffmpeg's <c>hevc_qsv</c> (VME mode),
     /// and updates <c>__TAGS_3D.xml</c> + the video track name in <c>__MUX_3D_OPTIONS.json</c> so MediaInfo stays accurate.
     /// </summary>
-    public void PatchForQsv(string projectMkv3dDir, int icq, bool useVpp = false, StereoStyle stereoStyle = StereoStyle.HalfTab)
+    public void PatchForQsv(string projectMkv3dDir, int icq, bool useVpp, StereoStyle stereoStyle)
     {
         QsvProfile qsv = profile.Hevc.Qsv;
         string inputPipeline = useVpp ? qsv.VppFilter : qsv.SoftwareFilter;
