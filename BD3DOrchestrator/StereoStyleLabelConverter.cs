@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
@@ -10,21 +11,29 @@ namespace BD3DOrchestrator;
 /// </summary>
 public sealed class StereoStyleLabelConverter : IValueConverter
 {
+    private static readonly SearchValues<char> _formatChars = SearchValues.Create(['T', 'S']);
+
     public static string Format(StereoStyle style)
     {
         string name = Enum.GetName(style) ?? style.ToString();
-        for (int i = 1; i < name.Length; i++)
+        int index = name.AsSpan().IndexOfAny(_formatChars);
+        if (index < 0)
         {
-            if (char.IsUpper(name[i]))
-            {
-                return $"{name[..i]}-{name[i..].ToUpperInvariant()}";
-            }
+            return name;
         }
-        return name;
+        return string.Create(name.Length + 1, (name, index), static (output, state) =>
+        {
+            ReadOnlySpan<char> src = state.name;
+            src[..state.index].CopyTo(output);
+            output[state.index] = '-';
+            src[state.index..].ToUpperInvariant(output[(state.index + 1)..]);
+        });
     }
 
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is StereoStyle style ? Format(style) : DependencyProperty.UnsetValue;
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        return value is StereoStyle style ? Format(style) : DependencyProperty.UnsetValue;
+    }
 
     // One-way: the ComboBox binds the StereoStyle values themselves, never the labels.
     object IValueConverter.ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => DependencyProperty.UnsetValue;
