@@ -410,15 +410,15 @@ public sealed class JobRunner(
             // Set after the profile block, so it wins over the profile's values (both the saved and the live value).
             System.Text.StringBuilder overrides = new();
             overrides.AppendLine("# --- Per-movie override ---");
-            AppendTclSetting(overrides, "half", stereoStyle.Bd3dHalfValue().ToString(System.Globalization.CultureInfo.InvariantCulture));
-            AppendTclSetting(overrides, "stereomode", stereoStyle.Bd3dStereoModeValue().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            AppendTclSetting(overrides, "half", stereoStyle.Bd3dHalfValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            AppendTclSetting(overrides, "stereomode", stereoStyle.Bd3dStereoModeValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (useHardwareHevc)
             {
                 AppendTclSetting(overrides, "use_x265", "1");
             }
             else
             {
-                if (stereoStyle.IsFull())
+                if (stereoStyle.IsFull)
                 {
                     AppendTclSetting(overrides, "force_level", profile.FullResX264Level);
                 }

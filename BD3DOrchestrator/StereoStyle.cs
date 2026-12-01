@@ -12,26 +12,22 @@ public enum StereoStyle
 
 public static class StereoStyleExtensions
 {
-    public static bool IsFull(this StereoStyle style) => style is StereoStyle.FullTab or StereoStyle.FullSbs;
-
-    public static bool IsSbs(this StereoStyle style) => style is StereoStyle.HalfSbs or StereoStyle.FullSbs;
-
-    /// <summary>BD3D2MK3D <c>half</c> setting: 1 for Half, 0 for Full.</summary>
-    public static int Bd3dHalfValue(this StereoStyle style) => style.IsFull() ? 0 : 1;
-
-    /// <summary>BD3D2MK3D <c>stereomode</c> setting: 0 for TAB, 1 for SBS.</summary>
-    public static int Bd3dStereoModeValue(this StereoStyle style) => style.IsSbs() ? 1 : 0;
-
-    /// <summary>Filename token substituted for <c>{style}</c>: <c>tab</c> or <c>sbs</c>.</summary>
-    public static string FileTag(this StereoStyle style) => style.IsSbs() ? "sbs" : "tab";
-
-    /// <summary>Video track name prefix used in MKV mux options.</summary>
-    public static string TrackPrefix(this StereoStyle style) => style switch
+    extension(StereoStyle style)
     {
-        StereoStyle.HalfTab => "3D Half-T&B",
-        StereoStyle.FullTab => "3D Full-T&B",
-        StereoStyle.HalfSbs => "3D Half-SBS",
-        StereoStyle.FullSbs => "3D Full-SBS",
-        _ => throw new ArgumentOutOfRangeException(nameof(style), style, null)
-    };
+        public bool IsFull => style is StereoStyle.FullTab or StereoStyle.FullSbs;
+
+        public bool IsSbs => style is StereoStyle.HalfSbs or StereoStyle.FullSbs;
+
+        /// <summary>BD3D2MK3D <c>half</c> setting: 1 for Half, 0 for Full.</summary>
+        public int Bd3dHalfValue => style.IsFull ? 0 : 1;
+
+        /// <summary>BD3D2MK3D <c>stereomode</c> setting: 0 for TAB, 1 for SBS.</summary>
+        public int Bd3dStereoModeValue => style.IsSbs ? 1 : 0;
+
+        /// <summary>Filename token substituted for <c>{style}</c>: <c>tab</c> or <c>sbs</c>.</summary>
+        public string FileTag => style.IsSbs ? "sbs" : "tab";
+
+        /// <summary>Video track name prefix used in MKV mux options.</summary>
+        public string TrackPrefix => $"3D {(style.IsFull ? "Full" : "Half")}-{(style.IsSbs ? "SBS" : "T&B")}";
+    }
 }

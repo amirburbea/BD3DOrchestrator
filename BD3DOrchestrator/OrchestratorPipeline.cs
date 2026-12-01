@@ -72,7 +72,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                             {
                                 string fileName = profile.OutputNameTemplate
                                     .Replace("{title}", cleanTitle)
-                                    .Replace("{style}", stereoStyle.FileTag());
+                                    .Replace("{style}", stereoStyle.FileTag);
                                 if (custom)
                                 {
                                     fileName = $"{Path.ChangeExtension(fileName, null)}.custom{Path.GetExtension(fileName)}";
@@ -410,7 +410,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     public void PatchForNvenc(string projectMkv3dDir, int cq, StereoStyle stereoStyle)
     {
         string nvencFlags = profile.Hevc.Nvenc.Flags.Replace("{quality}", cq.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQ {cq})", $"0:{stereoStyle.TrackPrefix()} (HEVC 10-bit NVENC CQ {cq})");
+        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQ {cq})", $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit NVENC CQ {cq})");
     }
 
     /// <summary>
@@ -425,7 +425,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             .Replace("{filter}", inputPipeline)
             .Replace("{quality}", icq.ToString(System.Globalization.CultureInfo.InvariantCulture));
         string summary = useVpp ? $"10-bit hevc_qsv (ICQ {icq}, vpp_qsv)" : $"10-bit hevc_qsv (ICQ {icq})";
-        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_qsv", qsvFlags, "[QSV]", summary, $"0:{stereoStyle.TrackPrefix()} (HEVC 10-bit QSV ICQ {icq})");
+        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_qsv", qsvFlags, "[QSV]", summary, $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit QSV ICQ {icq})");
     }
 
     private void PatchForHardwareHevc(string projectMkv3dDir, string encoderName, string encoderFlags, string logTag, string logSummary, string trackName)
