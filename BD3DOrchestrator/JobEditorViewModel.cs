@@ -19,10 +19,13 @@ public sealed class JobEditorViewModel : ObservableObject
         this._profile = profile;
         this._runner = runner;
         this._logger = logger;
+        this.Job.StereoStyle = profile.DefaultStereoStyle;
         this.Capabilities = runner.Capabilities;
     }
 
     public IReadOnlyList<HardwareEncoder> AvailableHardwareEncoders { get; private set; } = [];
+
+    public IReadOnlyList<StereoStyle> AvailableStereoStyles { get; } = Enum.GetValues<StereoStyle>();
 
     public HardwareCapabilities Capabilities
     {
@@ -67,8 +70,8 @@ public sealed class JobEditorViewModel : ObservableObject
             {
                 return this.SelectedHardwareEncoder switch
                 {
-                    HardwareEncoder.Nvenc => "Extra quality: encode at CQ 18 instead of 19 (bigger file)",
-                    HardwareEncoder.QsvVpp or HardwareEncoder.Qsv => "Extra quality: encode at ICQ 15 instead of 16 (bigger file)",
+                    HardwareEncoder.Nvenc => $"Extra quality: encode at CQ {this._profile.Hevc.Nvenc.ExtraQualityCq} instead of {this._profile.Hevc.Nvenc.Cq} (bigger file)",
+                    HardwareEncoder.QsvVpp or HardwareEncoder.Qsv => $"Extra quality: encode at ICQ {this._profile.Hevc.Qsv.ExtraQualityIcq} instead of {this._profile.Hevc.Qsv.Icq} (bigger file)",
                     _ => string.Empty
                 };
             }
@@ -80,9 +83,9 @@ public sealed class JobEditorViewModel : ObservableObject
 
     public string HardwareQualitySummary => this.SelectedHardwareEncoder switch
     {
-        HardwareEncoder.Nvenc => "10-bit hevc_nvenc — CQ 19, or CQ 18 with Extra Quality",
-        HardwareEncoder.QsvVpp => "10-bit hevc_qsv (vpp_qsv) — ICQ 16, or ICQ 15 with Extra Quality",
-        HardwareEncoder.Qsv => "10-bit hevc_qsv (software p010le) — ICQ 16, or ICQ 15 with Extra Quality",
+        HardwareEncoder.Nvenc => $"10-bit hevc_nvenc — CQ {this._profile.Hevc.Nvenc.Cq}, or CQ {this._profile.Hevc.Nvenc.ExtraQualityCq} with Extra Quality",
+        HardwareEncoder.QsvVpp => $"10-bit hevc_qsv (vpp_qsv) — ICQ {this._profile.Hevc.Qsv.Icq}, or ICQ {this._profile.Hevc.Qsv.ExtraQualityIcq} with Extra Quality",
+        HardwareEncoder.Qsv => $"10-bit hevc_qsv (software p010le) — ICQ {this._profile.Hevc.Qsv.Icq}, or ICQ {this._profile.Hevc.Qsv.ExtraQualityIcq} with Extra Quality",
         _ => string.Empty
     };
 
@@ -172,7 +175,7 @@ public sealed class JobEditorViewModel : ObservableObject
 
     public void ResetJob()
     {
-        this.Job = new();
+        this.Job = new() { StereoStyle = this._profile.DefaultStereoStyle };
         this.ApplyDefaultHardwareEncoder();
     }
 

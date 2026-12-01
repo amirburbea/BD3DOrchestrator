@@ -31,6 +31,15 @@ public sealed class Job : ObservableObject
     }
 
     /// <summary>
+    /// Output 3D frame packing layout (Half-TAB, Full-TAB, Half-SBS, Full-SBS).
+    /// </summary>
+    public StereoStyle StereoStyle
+    {
+        get;
+        set => this.SetField(ref field, value);
+    } = StereoStyle.HalfTab;
+
+    /// <summary>
     /// Encode one CRF step below the profile's (see <see cref="IEncodeProfile.ExtraQualityCrf"/>), for the rare film
     /// worth the bigger file. Off by default; everything else in the profile still applies.
     /// </summary>

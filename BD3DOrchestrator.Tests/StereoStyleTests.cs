@@ -1,0 +1,55 @@
+using System.Globalization;
+using System.Threading.Tasks;
+using BD3DOrchestrator.Tests.Fakes;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace BD3DOrchestrator.Tests;
+
+public sealed class StereoStyleTests
+{
+    [Test]
+    [Arguments(StereoStyle.HalfTab, "Half-TAB")]
+    [Arguments(StereoStyle.FullTab, "Full-TAB")]
+    [Arguments(StereoStyle.HalfSbs, "Half-SBS")]
+    [Arguments(StereoStyle.FullSbs, "Full-SBS")]
+    public async Task LabelConverter_FormatsAndParsesRoundTrip(StereoStyle style, string expectedLabel)
+    {
+        StereoStyleLabelConverter converter = new();
+
+        object formatted = converter.Convert(style, typeof(string), null, CultureInfo.InvariantCulture);
+        object parsed = converter.ConvertBack(expectedLabel, typeof(StereoStyle), null, CultureInfo.InvariantCulture);
+
+        await Assert.That(formatted).IsEqualTo(expectedLabel);
+        await Assert.That(parsed).IsEqualTo(style);
+    }
+
+    [Test]
+    public async Task EncodeProfile_ParsesDefaultStereoStyleAndHevcSettings()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\app\profile.json", """
+            {
+              "OutputNameTemplate": "{title}.3d.{style}.mkv",
+              "DefaultStereoStyle": "FullSbs",
+              "FullResX264Level": "force 5.0",
+              "Hevc": {
+                "Nvenc": { "Cq": 20, "ExtraQualityCq": 17, "Flags": "-c:v hevc_nvenc -cq {quality}" },
+                "Qsv": { "Icq": 17, "ExtraQualityIcq": 14, "SoftwareFilter": "-vf sw", "VppFilter": "-vf vpp", "Flags": "{filter} -global_quality {quality}" }
+              },
+              "Settings": { "x264crf": 18 }
+            }
+            """);
+
+        EncodeProfile profile = new(new() { ProfilePath = @"C:\app\profile.json" }, fs);
+
+        await Assert.That(profile.DefaultStereoStyle).IsEqualTo(StereoStyle.FullSbs);
+        await Assert.That(profile.FullResX264Level).IsEqualTo("force 5.0");
+        await Assert.That(profile.Hevc.Nvenc.Cq).IsEqualTo(20);
+        await Assert.That(profile.Hevc.Nvenc.ExtraQualityCq).IsEqualTo(17);
+        await Assert.That(profile.Hevc.Qsv.Icq).IsEqualTo(17);
+        await Assert.That(profile.Hevc.Qsv.ExtraQualityIcq).IsEqualTo(14);
+        await Assert.That(profile.Hevc.Qsv.VppFilter).IsEqualTo("-vf vpp");
+    }
+}

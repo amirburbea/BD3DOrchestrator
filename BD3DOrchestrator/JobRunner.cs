@@ -118,11 +118,12 @@ public sealed class JobRunner(
         }
         // Snapshot: later edits to the job (or a new job replacing it) can't change a run in progress.
         string titleToUse = job.EffectiveTitle;
+        StereoStyle stereoStyle = job.StereoStyle;
         bool applyAvsTweak = job.ApplyAvsTweak;
         bool useNvenc = job.UseNvenc;
         bool useQsv = !useNvenc && job.UseQsv;
-        int nvencCq = job.UseExtraQuality ? 18 : 19;
-        int qsvIcq = job.UseExtraQuality ? 15 : 16;
+        int nvencCq = job.UseExtraQuality ? profile.Hevc.Nvenc.ExtraQualityCq : profile.Hevc.Nvenc.Cq;
+        int qsvIcq = job.UseExtraQuality ? profile.Hevc.Qsv.ExtraQualityIcq : profile.Hevc.Qsv.Icq;
         string stealPath = job.StealPath.Trim();
         bool stealAudio = !string.IsNullOrEmpty(stealPath) && job.StealAudio;
         bool stealSubtitles = !string.IsNullOrEmpty(stealPath) && job.StealSubtitles;
@@ -175,7 +176,7 @@ public sealed class JobRunner(
         // This guarantees complete isolation between multiple parallel instances or manual runs.
         string jobTempDir = Path.Combine(Path.GetTempPath(), "BD3DOrchestrator", $"Job_{Guid.NewGuid():N}");
         fileSystem.CreateDirectory(jobTempDir);
-        this.CreatePluginTclHook(jobTempDir, inspection.MkvPath, titleToUse, crfOverride, useNvenc || useQsv, stealAudio, stealSubtitles);
+        this.CreatePluginTclHook(jobTempDir, inspection.MkvPath, titleToUse, stereoStyle, crfOverride, useNvenc || useQsv, stealAudio, stealSubtitles);
         ProcessHandle? bd3dProcess = null;
         try
         {
@@ -299,20 +300,20 @@ public sealed class JobRunner(
                 customEac3 = await pipeline.ConvertAudioToEac3Async(localDts, outEac3, cancellationToken).ConfigureAwait(false);
             }
         }
-        pipeline.ApplyOutputNaming(projectFolder, titleToUse);
+        pipeline.ApplyOutputNaming(projectFolder, titleToUse, stereoStyle);
         if (useNvenc)
         {
-            pipeline.PatchForNvenc(projectFolder, nvencCq);
+            pipeline.PatchForNvenc(projectFolder, nvencCq, stereoStyle);
         }
         else if (useQsv)
         {
             bool useQsvVpp = job.UseQsvVpp
                 || (this._probedCapabilities is null && await pipeline.ProbeQsvVppAsync(cancellationToken).ConfigureAwait(false));
-            pipeline.PatchForQsv(projectFolder, qsvIcq, useQsvVpp);
+            pipeline.PatchForQsv(projectFolder, qsvIcq, useQsvVpp, stereoStyle);
         }
         try
         {
-            string record = $"hash={profile.Hash}{Environment.NewLine}source={profile.SourcePath}{Environment.NewLine}";
+            string record = $"hash={profile.Hash}{Environment.NewLine}source={profile.SourcePath}{Environment.NewLine}stereo_style={stereoStyle}{Environment.NewLine}";
             if (useNvenc)
             {
                 record += $"encoder=hevc_nvenc{Environment.NewLine}nvenc_cq={nvencCq}{Environment.NewLine}";
@@ -402,16 +403,38 @@ public sealed class JobRunner(
         }
     }
 
-    private void CreatePluginTclHook(string jobTempDir, string mkvPath, string movieTitle, decimal? crfOverride, bool useNvenc, bool skipAudio, bool skipSubtitles)
+    private void CreatePluginTclHook(string jobTempDir, string mkvPath, string movieTitle, StereoStyle stereoStyle, decimal? crfOverride, bool useHardwareHevc, bool skipAudio, bool skipSubtitles)
     {
         try
         {
             // Set after the profile block, so it wins over the profile's values (both the saved and the live value).
-            string jobOverrides = useNvenc
-                ? $"# --- Per-movie override ---{Environment.NewLine}set ::config(use_x265) 1{Environment.NewLine}set ::use_x265 1{Environment.NewLine}"
-                : crfOverride is { } crf
-                    ? $"# --- Per-movie override ---{Environment.NewLine}set ::config(x264crf) {TclMethods.Quote(EncodeProfile.FormatCrf(crf))}{Environment.NewLine}set ::x264crf {TclMethods.Quote(EncodeProfile.FormatCrf(crf))}{Environment.NewLine}"
-                    : "";
+            System.Text.StringBuilder overrides = new();
+            overrides.AppendLine("# --- Per-movie override ---");
+            AppendTclSetting(overrides, "half", stereoStyle.Bd3dHalfValue().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            AppendTclSetting(overrides, "stereomode", stereoStyle.Bd3dStereoModeValue().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (useHardwareHevc)
+            {
+                AppendTclSetting(overrides, "use_x265", "1");
+            }
+            else
+            {
+                if (stereoStyle.IsFull())
+                {
+                    AppendTclSetting(overrides, "force_level", profile.FullResX264Level);
+                }
+                if (crfOverride is { } crf)
+                {
+                    AppendTclSetting(overrides, "x264crf", EncodeProfile.FormatCrf(crf));
+                }
+            }
+            string jobOverrides = overrides.ToString();
+
+            static void AppendTclSetting(System.Text.StringBuilder sb, string key, string value)
+            {
+                string quoted = TclMethods.Quote(value);
+                sb.AppendLine($"set ::config({key}) {quoted}");
+                sb.AppendLine($"set ::{key} {quoted}");
+            }
             string skipAudioBlock = skipAudio
                 ? """
                         if {[info exists ::demux(1)] && [info exists ::demux(0)]} {

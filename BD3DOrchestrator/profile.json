@@ -2,8 +2,24 @@
   // Shared encoding profile: copy this identical file to every PC.
   // Applied by the generated plugin.tcl AFTER the local BD3D2MK3D.cfg is loaded, so it always wins.
   // Machine-specific things (paths, hardware decode: MVCDecHw, useFRIM, power plans) are deliberately NOT here.
-  "OutputNameTemplate": "{title}.3d.tab.mkv",
+  "OutputNameTemplate": "{title}.3d.{style}.mkv",
   "MkvTitleTemplate": "{title}",
+  "DefaultStereoStyle": "HalfTab",
+  "FullResX264Level": "force 5.1",
+  "Hevc": {
+    "Nvenc": {
+      "Cq": 19,
+      "ExtraQualityCq": 18,
+      "Flags": "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -rc vbr -cq {quality} -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709"
+    },
+    "Qsv": {
+      "Icq": 16,
+      "ExtraQualityIcq": 15,
+      "SoftwareFilter": "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\"",
+      "VppFilter": "-init_hw_device dxva2=dx -init_hw_device qsv=hw@dx -filter_hw_device hw -vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=nv12,hwupload=extra_hw_frames=16,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\"",
+      "Flags": "{filter} -c:v hevc_qsv -low_power 0 -preset veryslow -global_quality {quality} -extbrc 1 -look_ahead_depth 32 -bf 4 -b_strategy 1 -adaptive_i 1 -adaptive_b 1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709"
+    }
+  },
   "Settings": {
     "half": 1,
     "stereomode": 0,

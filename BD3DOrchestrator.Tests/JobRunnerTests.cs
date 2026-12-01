@@ -236,8 +236,8 @@ public sealed class JobRunnerTests
 
         string hook = await RunAndCaptureHookAsync(h, job);
 
-        await Assert.That(hook).Contains("set ::config(use_x265) 1");
-        await Assert.That(hook).Contains("set ::use_x265 1");
+        await Assert.That(hook).Contains("set ::config(use_x265) \"1\"");
+        await Assert.That(hook).Contains("set ::use_x265 \"1\"");
         await Assert.That(hook).DoesNotContain("x264crf \"17\"");
         await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains($"-c:v hevc_nvenc");
         await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains($"-cq {expectedCq}");
@@ -277,8 +277,8 @@ public sealed class JobRunnerTests
 
         string hook = await RunAndCaptureHookAsync(h, job);
 
-        await Assert.That(hook).Contains("set ::config(use_x265) 1");
-        await Assert.That(hook).Contains("set ::use_x265 1");
+        await Assert.That(hook).Contains("set ::config(use_x265) \"1\"");
+        await Assert.That(hook).Contains("set ::use_x265 \"1\"");
         await Assert.That(hook).DoesNotContain("x264crf \"17\"");
         string cmd = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains("-c:v hevc_qsv");
@@ -415,7 +415,7 @@ public sealed class JobRunnerTests
         string hook = await RunAndCaptureHookAsync(h, LoadedJob("Up"));
 
         await Assert.That(hook).Contains(ProfileCrfBlock("18"));
-        await Assert.That(hook).DoesNotContain("Per-movie override");
+        await Assert.That(hook[(hook.IndexOf("Per-movie override", StringComparison.Ordinal))..]).DoesNotContain("x264crf");
         await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).DoesNotContain("x264crf");
     }
 
@@ -455,9 +455,48 @@ public sealed class JobRunnerTests
 
         string hook = await RunAndCaptureHookAsync(h, job);
 
-        await Assert.That(hook).DoesNotContain("Per-movie override");
+        await Assert.That(hook).DoesNotContain("x264crf");
         await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).DoesNotContain("x264crf");
         await Assert.That(h.Logger.Messages).Contains(expectedLog);
+    }
+
+    [Test]
+    [Arguments(StereoStyle.HalfTab, "1", "0", false)]
+    [Arguments(StereoStyle.FullTab, "0", "0", true)]
+    [Arguments(StereoStyle.HalfSbs, "1", "1", false)]
+    [Arguments(StereoStyle.FullSbs, "0", "1", true)]
+    public async Task RunAsync_StereoStyle_SetsHalfStereoModeAndFullResLevelInHook(StereoStyle style, string expectedHalf, string expectedMode, bool expectLevel51)
+    {
+        using Harness h = new();
+        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
+        Job job = LoadedJob("Up");
+        job.StereoStyle = style;
+
+        string hook = await RunAndCaptureHookAsync(h, job);
+
+        await Assert.That(hook).Contains($"set ::config(half) \"{expectedHalf}\"");
+        await Assert.That(hook).Contains($"set ::config(stereomode) \"{expectedMode}\"");
+        await Assert.That(hook.Contains("set ::config(force_level) \"force 5.1\"")).IsEqualTo(expectLevel51);
+        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"stereo_style={style}");
+    }
+
+    [Test]
+    public async Task RunAsync_FullSbsWithNvenc_UsesSbsFileNameAndFullSbsTrackName()
+    {
+        using Harness h = new(profile: new FakeEncodeProfile { OutputNameTemplate = "{title}.3d.{style}.mkv" });
+        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
+        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd", "@echo on\r\n\"x265_x64.exe\" --output \"MKV3D_3D.265\" \"__ENCODE_3D_MOVIE.avs\"\r\n@echo off\r\n");
+        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Full-SBS (x265)","MKV3D_3D.265"]""");
+        Job job = LoadedJob("Up");
+        job.StereoStyle = StereoStyle.FullSbs;
+        job.UseNvenc = true;
+
+        string hook = await RunAndCaptureHookAsync(h, job);
+
+        await Assert.That(hook).DoesNotContain("force_level");
+        string mux = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json");
+        await Assert.That(mux).Contains("Up.3d.sbs.mkv");
+        await Assert.That(mux).Contains("0:3D Full-SBS (HEVC 10-bit NVENC CQ 19)");
     }
 
     [Test]
