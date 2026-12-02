@@ -46,7 +46,7 @@
                 <StackPanel Orientation="Horizontal" Margin="0,2,0,6">
                     <TextBlock Text="3D Format:" VerticalAlignment="Center" Margin="0,0,8,0"
                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                               ToolTip="3D frame packing layout. Full-TAB and Full-SBS preserve full per-eye resolution (Level 5.1 for x264)."/>
+                               ToolTip="3D frame packing layout. Full-TAB and Full-SBS preserve full per-eye resolution (Level 5.0 for x264)."/>
                     <ComboBox ItemsSource="{Binding AvailableStereoStyles}"
                               SelectedItem="{Binding Job.StereoStyle}"
                               VerticalAlignment="Center"

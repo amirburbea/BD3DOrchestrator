@@ -1,0 +1,129 @@
+--- a/src/BD3D2MK3D.tcl
++++ b/src/BD3D2MK3D.tcl
+@@ -23,6 +23,7 @@
+ 
+ set ::APPNAME "BD3D2MK3D"
+ set ::VERSION 1.40
++if {![info exists ::tcl_platform(osVersion)]} { set ::tcl_platform(osVersion) 10.0 }
+ 
+ # Switch between BD and MKV 3D input
+ set ::bdmode true
+@@ -9333,7 +9334,7 @@
+ 		bell
+ 		return 0
+ 	}
+-	fconfigure $fh -encoding binary -translation binary
++	fconfigure $fh -translation binary
+ 	set data [read $fh]
+ 	close $fh
+ 	if {[string range $data 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
+@@ -9699,7 +9700,7 @@
+ 		Progress $planenum $numplanes
+ 		set fh [open [file join $indir $planefile] r]
+ 		if {$fh != ""} {
+-			fconfigure $fh -translation binary -encoding binary
++			fconfigure $fh -translation binary
+ 			set plane [read $fh]
+ 			close $fh
+ 			if {[string range $plane 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
+@@ -12715,7 +12716,7 @@
+ 	if {$fh == ""} {
+ 		return [list -1 0 "Can't open \"[file tail $in3dp]\" for read!"]
+ 	}
+-	fconfigure $fh -encoding binary -translation binary
++	fconfigure $fh -translation binary
+ 	set plane [read $fh]
+ 	close $fh
+ 	if {[string range $plane 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
+@@ -12734,7 +12735,7 @@
+ 			if {[string tolower $planefile] == [string tolower [file tail $in3dp]]} continue
+ 			set fh [open [file join [file dirname $in3dp] $planefile] r]
+ 			if {$fh != ""} {
+-				fconfigure $fh -encoding binary -translation binary
++				fconfigure $fh -translation binary
+ 				set p [read $fh]
+ 				close $fh
+ 				if {[string range $p 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
+@@ -12953,7 +12954,7 @@
+ 		ToLog "Can't open \"$in3dp\" for read!" 1
+ 		return ""
+ 	}
+-	fconfigure $fh -encoding binary -translation binary
++	fconfigure $fh -translation binary
+ 	set plane [read $fh]
+ 	close $fh
+ 	if {[string range $plane 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
+@@ -13565,6 +13566,43 @@
+ 	return [expr round ($secs * $framerate) + $ff]
+ }
+ proc ConvertXMLto3D_IM {inxml outxml sbs leftfirst addDepth filter {onlyforced false}} {
++	set sub3dexe [file join $::TOOLSETPATH "Sub3DConverter" "Sub3DConverter.exe"]
++	if {[file exists $sub3dexe]} {
++		set starttime [clock seconds]
++		set sbs_flag [expr {$sbs ? 1 : 0}]
++		set onlyforced_flag [expr {$onlyforced ? 1 : 0}]
++		set verifysubs_flag [expr {$::verifysubs ? 1 : 0}]
++		set ::status "Converting subtitles to 3D in parallel (Sub3DConverter)..."
++		Progress 50 100 1
++		set rc [catch {exec -- $sub3dexe --inxml $inxml --outxml $outxml --sbs $sbs_flag --leftfirst $leftfirst --adddepth $addDepth --filter $filter --onlyforced $onlyforced_flag --verifysubs $verifysubs_flag --appname $::APPNAME --appversion $::VERSION} outtext]
++		Progress 0 100
++		set resultline ""
++		foreach l [split $outtext \n] {
++			if {[string match "RESULT|*" $l]} {
++				set resultline $l
++			} elseif {[string match "ELAPSED_MS=*" $l]} {
++				set ms [string range $l 11 end]
++				ToLog "Conversion of 2D XML/PNG files to 3D using Sub3DConverter (SkiaSharp parallel) took ${ms} ms"
++			} elseif {$l ne ""} {
++				ToLog $l
++			}
++		}
++		if {$resultline ne ""} {
++			set parts [split $resultline |]
++			set numconverted [lindex $parts 1]
++			set numerrors    [lindex $parts 2]
++			set numwarnings  [lindex $parts 3]
++			set msg          [join [lrange $parts 4 end] |]
++			if {$numerrors == 0} {
++				StatusMsg $msg
++			} else {
++				StatusMsg $msg 0 1
++			}
++			return [list $numconverted $numerrors $numwarnings $msg]
++		} else {
++			ToLog "Sub3DConverter failed (rc=$rc): $outtext -- falling back to ImageMagick."
++		}
++	}
+ 	set outdir [file dirname $outxml]
+ 	if {! [file isdirectory $outdir]} {
+ 		catch {file mkdir $outdir}
+@@ -18792,7 +18830,7 @@
+ 	.mainmenu.file add command -label "Open Blu-ray 3D" -command SelectBD
+ 	.mainmenu.file add command -label "Open MakeMKV's 3D MKV" -command SelectMKV
+ 	.mainmenu.file add separator
+-	if {$tcl_platform(osVersion) >= 6.2} {
++	if {$::tcl_platform(osVersion) >= 6.2} {
+ 		.mainmenu.file add command -label "Mount disc image" -command MountISOImage
+ 	}
+ 	.mainmenu.file add command -label "Explore 2D content of 3DBD" -command {Explore2DContent}
+@@ -19738,16 +19776,18 @@
+ 	if {$::config(showConsole)} {
+ 		console show
+ 		focus -force .
++	} else {
++		catch {console hide}
+ 	}
+ 
+ 	# parse command line, and try to open the BD and/or intro preset given as argument
+ 	set bd_loaded false
+ 	set fullscan false
+-	if {$argc > 0} {
++	if {$::argc > 0} {
+ 		set preset_loaded false
+ 		update idletasks
+ 		Pause 100
+-		foreach arg $argv {
++		foreach arg $::argv {
+ 			set argl [string tolower $arg]
+ 			set ext [file extension $argl]
+ 			if {$argl == "/?" || $argl == "--help"} {

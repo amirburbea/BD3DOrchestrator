@@ -418,6 +418,8 @@ public sealed class JobRunner(
             }
             else
             {
+                // A 1920x2160 or 3840x1080 frame needs h264 level 5.0, and BD3D2MK3D refuses lower for Full.
+                // Only x264 needs this: BD3D2MK3D applies no level when use_x265 is set (the hardware HEVC path).
                 if (stereoStyle.IsFull)
                 {
                     AppendTclSetting(overrides, "force_level", profile.FullResX264Level);

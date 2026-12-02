@@ -5,7 +5,7 @@ namespace BD3DOrchestrator.Tests.Fakes;
 public sealed class FakeEncodeProfile : IEncodeProfile
 {
     public StereoStyle DefaultStereoStyle { get; init; } = StereoStyle.HalfTab;
-    public string FullResX264Level { get; init; } = "force 5.1";
+    public string FullResX264Level { get; init; } = "force 5.0";
     public string Hash { get; init; } = "abc123def456";
     public HevcProfile Hevc { get; init; } = new();
     public string MkvTitleTemplate { get; init; } = "{title}";

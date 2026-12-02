@@ -68,3 +68,6 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# BD3D2MK3D patches target CRLF Tcl sources: keep their bytes exactly, or they stop applying.
+*.patch -text

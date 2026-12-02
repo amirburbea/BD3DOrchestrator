@@ -1,0 +1,20 @@
+--- a/toolset/MPLSParser.tcl
++++ b/toolset/MPLSParser.tcl
+@@ -1048,7 +1048,7 @@
+ 			bell
+ 			continue
+ 		}
+-		fconfigure $fh -encoding binary -translation binary
++		fconfigure $fh -translation binary
+ 		if {[catch {set data [read $fh]} err]} {
+ 			StatusMsg "[file tail $f] ERROR: This playlist cannot be parsed: $err" false 1
+ 			bell
+@@ -1105,7 +1105,7 @@
+ 		if {$fh == ""} {
+ 			puts stderr "Can't open file \"[file tail $f]\""
+ 		}
+-		fconfigure $fh -encoding binary -translation binary
++		fconfigure $fh -translation binary
+ 		set data [read $fh]
+ 		close $fh
+ 		set mplsinfo [MplsParseMpls $data $f false]

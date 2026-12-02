@@ -31,7 +31,7 @@ public sealed class StereoStyleTests
             {
               "OutputNameTemplate": "{title}.3d.{style}.mkv",
               "DefaultStereoStyle": "FullSbs",
-              "FullResX264Level": "force 5.0",
+              "FullResX264Level": "force 5.1",
               "Hevc": {
                 "Nvenc": { "Cq": 20, "Flags": "-c:v hevc_nvenc -cq {quality}" },
                 "Qsv": { "Icq": 17, "SoftwareFilter": "-vf sw", "VppFilter": "-vf vpp", "Flags": "{filter} -global_quality {quality}" }
@@ -43,7 +43,7 @@ public sealed class StereoStyleTests
         EncodeProfile profile = new(new() { ProfilePath = @"C:\app\profile.json" }, fs);
 
         await Assert.That(profile.DefaultStereoStyle).IsEqualTo(StereoStyle.FullSbs);
-        await Assert.That(profile.FullResX264Level).IsEqualTo("force 5.0");
+        await Assert.That(profile.FullResX264Level).IsEqualTo("force 5.1");
         await Assert.That(profile.Hevc.Nvenc.Cq).IsEqualTo(20);
         await Assert.That(profile.Hevc.Nvenc.ExtraQualityCq).IsEqualTo(19);
         await Assert.That(profile.Hevc.Qsv.Icq).IsEqualTo(17);

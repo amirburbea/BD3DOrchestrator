@@ -465,7 +465,7 @@ public sealed class JobRunnerTests
     [Arguments(StereoStyle.FullTab, "0", "0", true)]
     [Arguments(StereoStyle.HalfSbs, "1", "1", false)]
     [Arguments(StereoStyle.FullSbs, "0", "1", true)]
-    public async Task RunAsync_StereoStyle_SetsHalfStereoModeAndFullResLevelInHook(StereoStyle style, string expectedHalf, string expectedMode, bool expectLevel51)
+    public async Task RunAsync_StereoStyle_SetsHalfStereoModeAndFullResLevelInHook(StereoStyle style, string expectedHalf, string expectedMode, bool expectFullResLevel)
     {
         using Harness h = new();
         h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
@@ -476,7 +476,7 @@ public sealed class JobRunnerTests
 
         await Assert.That(hook).Contains($"set ::config(half) \"{expectedHalf}\"");
         await Assert.That(hook).Contains($"set ::config(stereomode) \"{expectedMode}\"");
-        await Assert.That(hook.Contains("set ::config(force_level) \"force 5.1\"")).IsEqualTo(expectLevel51);
+        await Assert.That(hook.Contains("set ::config(force_level) \"force 5.0\"")).IsEqualTo(expectFullResLevel);
         await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"stereo_style={style}");
     }
 

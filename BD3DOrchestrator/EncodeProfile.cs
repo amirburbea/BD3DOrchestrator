@@ -78,7 +78,7 @@ public sealed class EncodeProfile : IEncodeProfile
     private readonly OrderedDictionary<string, string> _settings = [with(StringComparer.Ordinal)];
 
     public StereoStyle DefaultStereoStyle { get; } = StereoStyle.HalfTab;
-    public string FullResX264Level { get; } = "force 5.1";
+    public string FullResX264Level { get; } = "force 5.0";
     public string Hash { get; }
     public HevcProfile Hevc { get; } = new();
     public string MkvTitleTemplate { get; } = "{title}";

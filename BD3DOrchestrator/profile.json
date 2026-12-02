@@ -5,7 +5,7 @@
   "OutputNameTemplate": "{title}.3d.{style}.mkv",
   "MkvTitleTemplate": "{title}",
   "DefaultStereoStyle": "HalfTab",
-  "FullResX264Level": "force 5.1",
+  "FullResX264Level": "force 5.0",
   "Hevc": {
     "Nvenc": {
       "Cq": 19,
