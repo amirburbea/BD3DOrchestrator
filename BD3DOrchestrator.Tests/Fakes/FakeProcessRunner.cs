@@ -22,7 +22,7 @@ public sealed class FakeProcessRunner : IProcessRunner
         return this;
     }
 
-    public Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(
+    public async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(
         string executable,
         string arguments,
         string? workingDir = null,
@@ -49,6 +49,6 @@ public sealed class FakeProcessRunner : IProcessRunner
                 onStderr(line);
             }
         }
-        return Task.FromResult(result);
+        return result;
     }
 }

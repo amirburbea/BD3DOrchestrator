@@ -19,12 +19,11 @@ public sealed class FakeHttpMessageHandler(Func<HttpRequestMessage, HttpResponse
         Content = JsonContent.Create(data, options: options),
     };
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         this.Requests.Add(request);
-        HttpResponseMessage response = handler is not null
+        return handler is not null
             ? handler(request)
             : new(HttpStatusCode.NotFound);
-        return Task.FromResult(response);
     }
 }
