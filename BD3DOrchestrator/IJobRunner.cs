@@ -9,4 +9,6 @@ public interface IJobRunner
     Task<HardwareCapabilities> ProbeCapabilitiesAsync(CancellationToken cancellationToken = default);
     Task LoadAsync(Job job, string path, CancellationToken cancellationToken = default);
     Task LoadStealFileAsync(Job job, string path, CancellationToken cancellationToken = default);
+    Task<bool> RunAsync(Job job, CancellationToken cancellationToken = default);
+    void CleanupStaleTempDirectories();
 }

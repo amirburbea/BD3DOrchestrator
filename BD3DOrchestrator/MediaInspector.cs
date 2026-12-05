@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace BD3DOrchestrator;
 
-public partial class MediaInspector(AppSettings settings, IFileSystem fileSystem, IProcessRunner processRunner)
+public sealed partial class MediaInspector(AppSettings settings, IFileSystem fileSystem, IProcessRunner processRunner)
 {
     private readonly string _mkvmergePath = Path.Combine(settings.ToolsetDirectory, "mkvmerge.exe");
 

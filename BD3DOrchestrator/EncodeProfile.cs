@@ -29,7 +29,7 @@ public sealed record QsvProfile(
 
 public sealed record HevcProfile(NvencProfile Nvenc, QsvProfile Qsv)
 {
-    public HevcProfile() : this(new NvencProfile(), new QsvProfile()) { }
+    public HevcProfile() : this(new(), new()) { }
 }
 
 public interface IEncodeProfile
@@ -154,7 +154,7 @@ public sealed class EncodeProfile : IEncodeProfile
         QsvProfile qsv = new();
         if (!root.TryGetProperty(nameof(Hevc), out JsonElement hevcElem) || hevcElem.ValueKind is not JsonValueKind.Object)
         {
-            return new HevcProfile(nvenc, qsv);
+            return new(nvenc, qsv);
         }
         if (hevcElem.TryGetProperty(nameof(HevcProfile.Nvenc), out JsonElement nvencElem) && nvencElem.ValueKind is JsonValueKind.Object)
         {
@@ -176,7 +176,7 @@ public sealed class EncodeProfile : IEncodeProfile
         }
         RequirePlaceholders("Hevc.Nvenc.Flags", nvenc.Flags, "{quality}");
         RequirePlaceholders("Hevc.Qsv.Flags", qsv.Flags, "{filter}", "{quality}");
-        return new HevcProfile(nvenc, qsv);
+        return new(nvenc, qsv);
 
         // Without these the encode would silently run with no quality setting (or no color/format filter).
         static void RequirePlaceholders(string name, string flags, params string[] placeholders)
@@ -188,11 +188,15 @@ public sealed class EncodeProfile : IEncodeProfile
             }
         }
 
-        static int ReadInt(JsonElement obj, string name, int fallback) =>
-            obj.TryGetProperty(name, out JsonElement elem) && elem.ValueKind is JsonValueKind.Number && elem.TryGetInt32(out int v) ? v : fallback;
+        static int ReadInt(JsonElement obj, string name, int fallback)
+        {
+            return obj.TryGetProperty(name, out JsonElement elem) && elem.ValueKind is JsonValueKind.Number && elem.TryGetInt32(out int v) ? v : fallback;
+        }
 
-        static string ReadString(JsonElement obj, string name, string fallback) =>
-            obj.TryGetProperty(name, out JsonElement elem) && elem.GetString() is { Length: > 0 } s ? s : fallback;
+        static string ReadString(JsonElement obj, string name, string fallback)
+        {
+            return obj.TryGetProperty(name, out JsonElement elem) && elem.GetString() is { Length: > 0 } s ? s : fallback;
+        }
     }
 
     /// <summary>"18", "17.5": CRF values as x264 and the UI show them.</summary>
@@ -200,11 +204,11 @@ public sealed class EncodeProfile : IEncodeProfile
 
     private decimal? ReadCrf()
     {
-        if (this._settings.GetValueOrDefault("use_x265") == "1" || !"CRF".Equals(this._settings.GetValueOrDefault("x264mode"), StringComparison.OrdinalIgnoreCase))
+        if (this._settings.GetValueOrDefault("use_x265") != "1" && "CRF".Equals(this._settings.GetValueOrDefault("x264mode"), StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            return decimal.TryParse(this._settings.GetValueOrDefault("x264crf"), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal crf) ? crf : null;
         }
-        return decimal.TryParse(this._settings.GetValueOrDefault("x264crf"), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal crf) ? crf : null;
+        return null;
     }
 
     private string BuildTclBlock()

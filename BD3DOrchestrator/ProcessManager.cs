@@ -31,6 +31,6 @@ public sealed class ProcessManager : IProcessManager
             WorkingDirectory = workingDirectory ?? Path.GetDirectoryName(fileName),
             UseShellExecute = true
         };
-        return Process.Start(startInfo) is { } process ? new ProcessHandle(process) : null;
+        return Process.Start(startInfo) is { } process ? new(process) : null;
     }
 }

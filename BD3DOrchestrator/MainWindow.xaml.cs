@@ -12,7 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _vm;
     private readonly AppSettings _settings;
-    private readonly JobRunner _runner;
+    private readonly IJobRunner _runner;
 
     private int _logLineCount;
     private bool _followTail = true;
@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     private const int MaxLogLines = 5000;
     private const int LogTrimBatch = 500;
 
-    public MainWindow(MainWindowViewModel vm, IMessageLogger messageLogger, JobRunner runner, AppSettings settings)
+    public MainWindow(MainWindowViewModel vm, IMessageLogger messageLogger, IJobRunner runner, AppSettings settings)
     {
         this._vm = vm;
         this._runner = runner;

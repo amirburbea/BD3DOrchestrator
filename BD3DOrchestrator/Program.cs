@@ -12,26 +12,19 @@ namespace BD3DOrchestrator;
 
 public static class Program
 {
-    [STAThread]
     public static void Main(string[] args)
     {
-        IHost host;
         try
         {
-            host = BuildHost(args);
-            host.Start(); // runs the options validation (ValidateOnStart); there are no hosted services
+            using IHost host = BuildHost(args);
             host.Services.GetRequiredService<IEncodeProfile>(); // fail fast if profile.json is invalid
+            host.Start(); // runs ValidateOnStart() before starting ApplicationService
+            host.WaitForShutdown();
         }
         catch (Exception ex)
         {
             MessageBox.Show(Describe(ex), "BD3D Orchestrator: cannot start", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
-        }
-        using (host)
-        {
-            App app = host.Services.GetRequiredService<App>();
-            app.InitializeComponent();
-            app.Run();
         }
     }
 
@@ -78,19 +71,20 @@ public static class Program
             .AddSingleton<IMessageLogger, MessageLogger>()
             .AddSingleton<MediaInspector>()
             .AddSingleton<OrchestratorPipeline>()
-            .AddSingleton<JobRunner>()
-            .AddSingleton<IJobRunner>(sp => sp.GetRequiredService<JobRunner>())
+            .AddSingleton<IJobRunner, JobRunner>()
             .AddSingleton<App>()
+            .AddSingleton<Func<App>>(sp => () => sp.GetRequiredService<App>())
             .AddSingleton<HardwareScannerWindow>()
             .AddSingleton<Func<HardwareScannerWindow>>(sp => () => sp.GetRequiredService<HardwareScannerWindow>())
             .AddSingleton<MainWindow>()
-            .AddSingleton<Func<MainWindow>>(sp => () => sp.GetRequiredService<MainWindow>());
+            .AddSingleton<Func<MainWindow>>(sp => () => sp.GetRequiredService<MainWindow>())
+            .AddHostedService<ApplicationService>();
         return builder.Build();
     }
 
     private static string Describe(Exception ex) => ex switch
     {
-        OptionsValidationException validation => "Invalid configuration:" + Environment.NewLine + string.Join(Environment.NewLine, validation.Failures.Select(f => "  • " + f)),
+        OptionsValidationException validation => $"Invalid configuration:{Environment.NewLine}{string.Join(Environment.NewLine, validation.Failures.Select(f => $"  • {f}"))}",
         AggregateException aggregate => string.Join(Environment.NewLine + Environment.NewLine, aggregate.Flatten().InnerExceptions.Select(Describe)),
         _ => ex.GetBaseException().Message
     };

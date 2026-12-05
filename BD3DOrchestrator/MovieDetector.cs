@@ -8,9 +8,9 @@ using System.Threading.Tasks;
 
 namespace BD3DOrchestrator;
 
-public record MovieInfo(string Title, int Year, bool IsAnimation, string Reason);
+public sealed record MovieInfo(string Title, int Year, bool IsAnimation, string Reason);
 
-public partial class MovieDetector(HttpClient httpClient, AppSettings settings, IFileSystem fileSystem)
+public sealed partial class MovieDetector(HttpClient httpClient, AppSettings settings, IFileSystem fileSystem)
 {
     /// <summary>TMDb's genre id for Animation.</summary>
     private const int TmdbAnimationGenreId = 16;
