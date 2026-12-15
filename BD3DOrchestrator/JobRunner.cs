@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -334,8 +335,8 @@ public sealed class JobRunner(
         {
             pipeline.InjectAvsTweak(projectFolder);
         }
-        // Neutralize pause and start "" in __POSTPROCESS_3D.cmd
-        pipeline.NeutralizePostProcessCmd(projectFolder);
+        // Neutralize pause and start "" in __POSTPROCESS_3D.cmd (and strip display dimensions for Full-TAB/Full-SBS)
+        pipeline.NeutralizePostProcessCmd(projectFolder, stereoStyle);
         // Update JSON mux options with companion files, EAC3, & stolen or embedded SRT tracks
         List<string> extraMksFiles = [];
         bool stolenHasAudio = false;
@@ -410,8 +411,8 @@ public sealed class JobRunner(
             // Set after the profile block, so it wins over the profile's values (both the saved and the live value).
             System.Text.StringBuilder overrides = new();
             overrides.AppendLine("# --- Per-movie override ---");
-            AppendTclSetting(overrides, "half", stereoStyle.Bd3dHalfValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            AppendTclSetting(overrides, "stereomode", stereoStyle.Bd3dStereoModeValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            AppendTclSetting(overrides, "half", stereoStyle.Bd3dHalfValue.ToString(CultureInfo.InvariantCulture));
+            AppendTclSetting(overrides, "stereomode", stereoStyle.Bd3dStereoModeValue.ToString(CultureInfo.InvariantCulture));
             if (useHardwareHevc)
             {
                 AppendTclSetting(overrides, "use_x265", "1");

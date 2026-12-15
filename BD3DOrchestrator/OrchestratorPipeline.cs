@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Encodings.Web;
@@ -119,22 +120,20 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         int channels = parts is [_, _, { } count, ..] && int.TryParse(count.Trim(), out int ch) ? ch : 6;
         logger.Log($"[Audio] Detected audio: Codec={codec}, Channels={channels}");
         List<string> audioArgs = [];
-        if (channels == 8)
+        switch (channels)
         {
-            logger.Log("[Audio] 7.1 detected -> Converting to EAC3 5.1 with Gain-Safe Fold...");
-            string panFilter = "pan=5.1|FL=FL|FR=FR|FC=1.1*FC|LFE=LFE|BL=0.707*SL+0.707*BL|BR=0.707*SR+0.707*BR";
-            audioArgs.AddRange(["-af", panFilter, "-c:a", "eac3", "-b:a", "640k"]);
-        }
-        else if (channels == 7)
-        {
-            logger.Log("[Audio] 6.1 detected -> Converting to EAC3 5.1 with Rear-Center fold...");
-            string panFilter = "pan=5.1|FL=FL|FR=FR|FC=1.1*FC|LFE=LFE|BL=0.707*SL+0.707*BC|BR=0.707*SR+0.707*BC";
-            audioArgs.AddRange(["-af", panFilter, "-c:a", "eac3", "-b:a", "640k"]);
-        }
-        else
-        {
-            logger.Log("[Audio] Converting to EAC3 5.1 640k...");
-            audioArgs.AddRange(["-c:a", "eac3", "-b:a", "640k", "-ac", "6"]);
+            case 8:
+                logger.Log("[Audio] 7.1 detected -> Converting to EAC3 5.1 with Gain-Safe Fold...");
+                audioArgs.AddRange(["-af", "pan=5.1|FL=FL|FR=FR|FC=1.1*FC|LFE=LFE|BL=0.707*SL+0.707*BL|BR=0.707*SR+0.707*BR", "-c:a", "eac3", "-b:a", "640k"]);
+                break;
+            case 7:
+                logger.Log("[Audio] 6.1 detected -> Converting to EAC3 5.1 with Rear-Center fold...");
+                audioArgs.AddRange(["-af", "pan=5.1|FL=FL|FR=FR|FC=1.1*FC|LFE=LFE|BL=0.707*SL+0.707*BC|BR=0.707*SR+0.707*BC", "-c:a", "eac3", "-b:a", "640k"]);
+                break;
+            default:
+                logger.Log("[Audio] Converting to EAC3 5.1 640k...");
+                audioArgs.AddRange(["-c:a", "eac3", "-b:a", "640k", "-ac", "6"]);
+                break;
         }
         string ffmpegArgs = $"-y -i \"{inputMkv}\" -map 0:a:0 {string.Join(" ", audioArgs)} \"{outputEac3Path}\"";
         (int exitCode, _, string stderr) = await processRunner.RunAsync(
@@ -149,13 +148,13 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             },
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
-        if (exitCode == 0 && fileSystem.FileExists(outputEac3Path))
+        if (exitCode is not 0 || !fileSystem.FileExists(outputEac3Path))
         {
-            logger.Log($"[Audio] Successfully converted to EAC3: {Path.GetFileName(outputEac3Path)}");
-            return outputEac3Path;
+            logger.Log($"[Audio] Error converting audio with FFmpeg: {stderr}");
+            return null;
         }
-        logger.Log($"[Audio] Error converting audio with FFmpeg: {stderr}");
-        return null;
+        logger.Log($"[Audio] Successfully converted to EAC3: {Path.GetFileName(outputEac3Path)}");
+        return outputEac3Path;
     }
 
     /// <summary>
@@ -224,7 +223,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             logger.Log("[AVS Patch] Tweak already exists in AVS file. Skipping.");
             return true;
         }
-        string backupFile = avsFile + ".bak";
+        string backupFile = $"{avsFile}.bak";
         fileSystem.CopyFile(avsFile, backupFile, overwrite: true);
         logger.Log($"[AVS Patch] Created backup at {Path.GetFileName(backupFile)}");
         string newContent = AvsEndRegex().Replace(content, $"{tweakLine}\r\nReturn(last)");
@@ -233,7 +232,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         return true;
     }
 
-    public void NeutralizePostProcessCmd(string projectMkv3dDir)
+    public void NeutralizePostProcessCmd(string projectMkv3dDir, StereoStyle stereoStyle = StereoStyle.HalfTab)
     {
         foreach (string name in _postProcessFiles)
         {
@@ -242,11 +241,68 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             {
                 continue;
             }
+            string script = "@echo off\r\nREM Neutralized Explorer popup and pause\r\n";
+            if (stereoStyle.IsFull && this.TryGetMuxOutputPathForPostProcess(projectMkv3dDir, name) is { } outputMkv)
+            {
+                string mkvpropeditExe = this.ResolveToolsetExecutable("mkvpropedit.exe");
+                script += $"\"{EscapeBatchArg(mkvpropeditExe)}\" \"{EscapeBatchArg(outputMkv)}\" --edit track:v1 --delete display-width --delete display-height\r\n";
+                script += "exit /B %ERRORLEVEL%\r\n";
+                logger.Log($"[PostProcess] Updated {Path.GetFileName(targetFile)} to strip display-width/display-height for {stereoStyle}.");
+            }
+            else
+            {
+                script += "exit /B 0\r\n";
+                logger.Log($"[PostProcess] Neutralized {Path.GetFileName(targetFile)} (disabled 'pause' and Explorer popups).");
+            }
             // BD3D puts "start "" ." and "pause" at the end of post-process scripts which pops
             // Explorer and blocks exit!
-            fileSystem.WriteAllText(targetFile, "@echo off\r\nREM Neutralized Explorer popup and pause\r\nexit /B 0\r\n");
-            logger.Log($"[PostProcess] Neutralized {Path.GetFileName(targetFile)} (disabled 'pause' and Explorer popups).");
+            fileSystem.WriteAllText(targetFile, script);
         }
+    }
+
+    private string ResolveToolsetExecutable(string exeName)
+    {
+        string fullPath = Path.Combine(settings.ToolsetDirectory, exeName);
+        return fileSystem.FileExists(fullPath) ? fullPath : exeName;
+    }
+
+    private static string EscapeBatchArg(string value) => value.Replace("%", "%%");
+
+    private string? TryGetMuxOutputPathForPostProcess(string projectMkv3dDir, string postProcessFileName)
+    {
+        string? muxFileName = postProcessFileName switch
+        {
+            "__POSTPROCESS_3D.cmd" => "__MUX_3D_OPTIONS.json",
+            "_CUSTOM_POSTPROCESS_3D.cmd" => "_CUSTOM_MUX_3D_OPTIONS.json",
+            _ => null
+        };
+        if (muxFileName is null)
+        {
+            return null;
+        }
+        string jsonPath = Path.Combine(projectMkv3dDir, muxFileName);
+        if (!fileSystem.FileExists(jsonPath))
+        {
+            return null;
+        }
+        try
+        {
+            JsonDocumentOptions options = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+            using JsonDocument doc = JsonDocument.Parse(fileSystem.ReadAllText(jsonPath), options);
+            List<string> args = [.. doc.RootElement.EnumerateArray().Select(element => element.GetString() ?? "")];
+            for (int i = 0; i < args.Count - 1; i++)
+            {
+                if (args[i] is "--output" or "-o" && !string.IsNullOrWhiteSpace(args[i + 1]))
+                {
+                    return args[i + 1];
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.Log($"[PostProcess] Could not read output path from {muxFileName}: {ex.Message}");
+        }
+        return null;
     }
 
     /// <summary>
@@ -347,16 +403,23 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     [GeneratedRegex(@"(<Name>ENCODER_SETTINGS</Name>\s*<String>)[\s\S]*?(</String>)", RegexOptions.IgnoreCase)]
     private static partial Regex EncoderSettingsTagRegex();
 
-    public Task<bool> ProbeNvencAsync(CancellationToken cancellationToken = default) =>
-        this.ProbeHardwareEncoderAsync("hevc_nvenc", cancellationToken);
+    public Task<bool> ProbeNvencAsync(CancellationToken cancellationToken = default)
+    {
+        return this.ProbeHardwareEncoderAsync("hevc_nvenc", cancellationToken);
+    }
 
-    public Task<bool> ProbeQsvAsync(CancellationToken cancellationToken = default) =>
-        this.ProbeHardwareEncoderAsync("hevc_qsv", cancellationToken);
+    public Task<bool> ProbeQsvAsync(CancellationToken cancellationToken = default)
+    {
+        return this.ProbeHardwareEncoderAsync("hevc_qsv", cancellationToken);
+    }
 
-    public Task<bool> ProbeQsvVppAsync(CancellationToken cancellationToken = default) =>
-        this.RunFfmpegProbeAsync(
+    public Task<bool> ProbeQsvVppAsync(CancellationToken cancellationToken = default)
+    {
+        return this.RunFfmpegProbeAsync(
             "-v error -f lavfi -i color=black:s=256x256:d=0.1 -frames:v 1 -init_hw_device dxva2=dx -init_hw_device qsv=hw@dx -filter_hw_device hw -vf \"format=nv12,hwupload=extra_hw_frames=16,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\" -c:v hevc_qsv -f null -",
-            cancellationToken);
+            cancellationToken
+        );
+    }
 
     /// <summary>
     /// Probes all supported hardware capabilities in parallel. <see cref="HardwareCapabilities.VppQsv"/> is only
@@ -367,35 +430,30 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         Task<bool> nvencTask = this.ProbeNvencAsync(cancellationToken);
         Task<bool> qsvTask = this.ProbeQsvAsync(cancellationToken);
         Task<bool> vppQsvTask = this.ProbeQsvVppAsync(cancellationToken);
-        await Task.WhenAll(nvencTask, qsvTask, vppQsvTask).ConfigureAwait(false);
 
         HardwareCapabilities capabilities = HardwareCapabilities.None;
-        if (await nvencTask)
+        if (await Task.WhenAll(nvencTask, qsvTask, vppQsvTask).ConfigureAwait(false) is [bool nvenc, bool qsv, bool vppQsv])
         {
-            capabilities |= HardwareCapabilities.Nvenc;
-        }
-        if (await qsvTask)
-        {
-            capabilities |= HardwareCapabilities.Qsv;
-            if (await vppQsvTask)
-            {
-                capabilities |= HardwareCapabilities.VppQsv;
-            }
+            capabilities |= (nvenc ? HardwareCapabilities.Nvenc : default);
+            capabilities |= (qsv ? HardwareCapabilities.Qsv : default);
+            capabilities |= (vppQsv ? HardwareCapabilities.VppQsv : default);
         }
         return capabilities;
     }
 
-    private Task<bool> ProbeHardwareEncoderAsync(string encoderName, CancellationToken cancellationToken) =>
-        this.RunFfmpegProbeAsync(
+    private Task<bool> ProbeHardwareEncoderAsync(string encoderName, CancellationToken cancellationToken)
+    {
+        return this.RunFfmpegProbeAsync(
             $"-v error -f lavfi -i color=black:s=256x256:d=0.1 -frames:v 1 -pix_fmt p010le -c:v {encoderName} -f null -",
-            cancellationToken);
+            cancellationToken
+        );
+    }
 
     private async Task<bool> RunFfmpegProbeAsync(string args, CancellationToken cancellationToken)
     {
         try
         {
-            (int exitCode, _, _) = await processRunner.RunAsync(settings.FfmpegExecutable, args, cancellationToken: cancellationToken).ConfigureAwait(false);
-            return exitCode == 0;
+            return await processRunner.RunAsync(settings.FfmpegExecutable, args, cancellationToken: cancellationToken).ConfigureAwait(false) is (ExitCode: 0, _, _);
         }
         catch
         {
@@ -409,7 +467,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// </summary>
     public void PatchForNvenc(string projectMkv3dDir, int cq, StereoStyle stereoStyle)
     {
-        string nvencFlags = profile.Hevc.Nvenc.Flags.Replace("{quality}", cq.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        string nvencFlags = profile.Hevc.Nvenc.Flags.Replace("{quality}", cq.ToString(CultureInfo.InvariantCulture));
         this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQ {cq})", $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit NVENC CQ {cq})");
     }
 
@@ -423,7 +481,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string inputPipeline = useVpp ? qsv.VppFilter : qsv.SoftwareFilter;
         string qsvFlags = qsv.Flags
             .Replace("{filter}", inputPipeline)
-            .Replace("{quality}", icq.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            .Replace("{quality}", icq.ToString(CultureInfo.InvariantCulture));
         string summary = useVpp ? $"10-bit hevc_qsv (ICQ {icq}, vpp_qsv)" : $"10-bit hevc_qsv (ICQ {icq})";
         this.PatchForHardwareHevc(projectMkv3dDir, "hevc_qsv", qsvFlags, "[QSV]", summary, $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit QSV ICQ {icq})");
     }

@@ -130,6 +130,60 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(fs.FileExists(@"P:\Proj\MKV3D\_CUSTOM_POSTPROCESS_3D.cmd")).IsFalse();
     }
 
+    [Test]
+    [Arguments(StereoStyle.FullTab)]
+    [Arguments(StereoStyle.FullSbs)]
+    public async Task NeutralizePostProcessCmd_FullRes_AddsMkvpropeditFor3dOnly(StereoStyle style)
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\tools\mkvpropedit.exe");
+        fs.AddFile(@"P:\Proj\MKV3D\__POSTPROCESS_3D.cmd", "start \"\" .\r\npause\r\n");
+        fs.AddFile(@"P:\Proj\MKV3D\_CUSTOM_POSTPROCESS_3D.cmd", "pause\r\n");
+        fs.AddFile(@"P:\Proj\MKV3D\_POSTPROCESS_2D.cmd", "pause\r\n");
+        fs.AddFile(MuxJson, """["--output","D:\\Out\\Movie.3d.mkv","--title","Movie"]""");
+        fs.AddFile(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json", """["--output","D:\\Out\\Movie.3d.custom.mkv"]""");
+        OrchestratorPipeline pipeline = new(
+            new() { ToolsetDirectory = @"C:\tools", FfmpegExecutable = @"C:\tools\ffmpeg.exe" },
+            new FakeEncodeProfile(),
+            new FakeMessageLogger(),
+            fs,
+            new FakeProcessRunner());
+
+        pipeline.NeutralizePostProcessCmd(ProjectDir, style);
+
+        string post3d = fs.ReadAllText(@"P:\Proj\MKV3D\__POSTPROCESS_3D.cmd");
+        await Assert.That(post3d).Contains("""
+            "C:\tools\mkvpropedit.exe" "D:\Out\Movie.3d.mkv" --edit track:v1 --delete display-width --delete display-height
+            """);
+        await Assert.That(post3d).DoesNotContain("\npause");
+        await Assert.That(post3d).DoesNotContain("start \"\"");
+
+        string custom3d = fs.ReadAllText(@"P:\Proj\MKV3D\_CUSTOM_POSTPROCESS_3D.cmd");
+        await Assert.That(custom3d).Contains("""
+            "C:\tools\mkvpropedit.exe" "D:\Out\Movie.3d.custom.mkv" --edit track:v1 --delete display-width --delete display-height
+            """);
+
+        const string neutralized = "@echo off\r\nREM Neutralized Explorer popup and pause\r\nexit /B 0\r\n";
+        await Assert.That(fs.ReadAllText(@"P:\Proj\MKV3D\_POSTPROCESS_2D.cmd")).IsEqualTo(neutralized);
+    }
+
+    [Test]
+    [Arguments(StereoStyle.HalfTab)]
+    [Arguments(StereoStyle.HalfSbs)]
+    public async Task NeutralizePostProcessCmd_HalfRes_DoesNotAddMkvpropedit(StereoStyle style)
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\tools\mkvpropedit.exe");
+        fs.AddFile(@"P:\Proj\MKV3D\__POSTPROCESS_3D.cmd", "start \"\" .\r\npause\r\n");
+        fs.AddFile(MuxJson, """["--output","D:\\Out\\Movie.3d.mkv"]""");
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        pipeline.NeutralizePostProcessCmd(ProjectDir, style);
+
+        const string neutralized = "@echo off\r\nREM Neutralized Explorer popup and pause\r\nexit /B 0\r\n";
+        await Assert.That(fs.ReadAllText(@"P:\Proj\MKV3D\__POSTPROCESS_3D.cmd")).IsEqualTo(neutralized);
+    }
+
     // ---- UpdateMuxJson ----
 
     [Test]

@@ -354,8 +354,9 @@ public static class SubtitleConverter
             SKImageInfo compInfo = new(job.NewWidth, job.NewHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
             using SKSurface compSurface = SKSurface.Create(compInfo);
             compSurface.Canvas.Clear(SKColors.Transparent);
-            compSurface.Canvas.DrawBitmap(src, job.X1, job.Y1);
-            compSurface.Canvas.DrawBitmap(src, job.X2, job.Y2);
+            using SKImage srcImage = SKImage.FromBitmap(src);
+            compSurface.Canvas.DrawImage(srcImage, job.X1, job.Y1, SKSamplingOptions.Default);
+            compSurface.Canvas.DrawImage(srcImage, job.X2, job.Y2, SKSamplingOptions.Default);
             using SKImage compImage = compSurface.Snapshot();
 
             SKImageInfo resizeInfo = new(job.ResizeWidth, job.ResizeHeight, SKColorType.Bgra8888, SKAlphaType.Premul);

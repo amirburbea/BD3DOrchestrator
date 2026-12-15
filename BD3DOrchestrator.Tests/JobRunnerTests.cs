@@ -487,6 +487,7 @@ public sealed class JobRunnerTests
         h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
         h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd", "@echo on\r\n\"x265_x64.exe\" --output \"MKV3D_3D.265\" \"__ENCODE_3D_MOVIE.avs\"\r\n@echo off\r\n");
         h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Full-SBS (x265)","MKV3D_3D.265"]""");
+        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__POSTPROCESS_3D.cmd", "start \"\" .\r\npause\r\n");
         Job job = LoadedJob("Up");
         job.StereoStyle = StereoStyle.FullSbs;
         job.UseNvenc = true;
@@ -497,6 +498,10 @@ public sealed class JobRunnerTests
         string mux = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json");
         await Assert.That(mux).Contains("Up.3d.sbs.mkv");
         await Assert.That(mux).Contains("0:3D Full-SBS (HEVC 10-bit NVENC CQ 19)");
+        string postProcess = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__POSTPROCESS_3D.cmd");
+        await Assert.That(postProcess).Contains("""
+            "mkvpropedit.exe" "Up.3d.sbs.mkv" --edit track:v1 --delete display-width --delete display-height
+            """);
     }
 
     [Test]
