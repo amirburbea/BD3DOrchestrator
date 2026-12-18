@@ -9,7 +9,7 @@
   "Hevc": {
     "Nvenc": {
       "Qp": 20,
-      "Flags": "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -level {level} -tier high -rc constqp -init_qpI {qp_i} -init_qpP {quality} -init_qpB {qp_b} -multipass fullres -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709"
+      "Flags": "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -level 5.1 -tier high -rc constqp -init_qpI {qp_i} -init_qpP {quality} -init_qpB {qp_b} -multipass fullres -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709"
     },
     "Qsv": {
       "Qp": 32,
