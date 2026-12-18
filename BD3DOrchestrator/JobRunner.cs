@@ -49,20 +49,14 @@ public sealed class JobRunner(
         }
         job.MovieTitle = displayName;
         job.DetectionReason = $"Detection: {detected.Reason}";
-        // Tweak rule: Pre-2022 and Animation
+        job.ApplyAvsTweak = false;
         if (detected.IsAnimation && detected.Year is < 2022 and not 0)
         {
-            job.ApplyAvsTweak = true;
-            logger.Log($"★ Animation pre-2022 detected ({detected.Year}) -> Auto-enabled AVS OLED Tweak!");
+            logger.Log($"Animation pre-2022 detected ({detected.Year}) -> Kept AVS OLED Tweak OFF (enable manually if the master looks flat).");
         }
         else if (detected.IsAnimation && detected.Year >= 2022)
         {
-            job.ApplyAvsTweak = false;
             logger.Log($"Animation from {detected.Year} detected -> Kept AVS OLED Tweak OFF (newer HDR/high contrast master).");
-        }
-        else
-        {
-            job.ApplyAvsTweak = false;
         }
         if (inspection.HasDtsAudio)
         {

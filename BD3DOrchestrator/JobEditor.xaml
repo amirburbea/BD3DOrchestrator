@@ -60,7 +60,7 @@
                 </StackPanel>
                 <CheckBox IsChecked="{Binding Job.ApplyAvsTweak}"
                           Content="Inject OLED Contrast &amp; Saturation AVS Tweak: Tweak(sat=1.1, cont=1.05)"
-                          ToolTip="Defaulted on older animation titles; later movies tend to be made for HDR and enabling could blow out contrast." />
+                          ToolTip="Off by default — baking saturation/contrast into the encode is permanent and can clip highlights; usually better adjusted on the TV/player unless an older animation master looks flat." />
                 <CheckBox IsChecked="{Binding Job.UseExtraQuality}"
                           IsEnabled="{Binding IsExtraQualityAvailable}"
                           Content="{Binding ExtraQualityLabel}"

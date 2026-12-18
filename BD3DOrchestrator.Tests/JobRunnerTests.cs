@@ -108,19 +108,19 @@ public sealed class JobRunnerTests
     // ---- LoadAsync ----
 
     [Test]
-    [Arguments("2013-11-27", 16, true)]   // animation, pre-2022
-    [Arguments("2022-03-11", 16, false)]  // animation, 2022 or later
-    [Arguments(null, 16, false)]          // animation, year unknown
-    [Arguments("2009-12-18", 878, false)] // live action
-    public async Task LoadAsync_AutoEnablesAvsTweakOnlyForAnimationBefore2022(string? releaseDate, int genreId, bool expectedTweak)
+    [Arguments("2013-11-27", 16)]   // animation, pre-2022
+    [Arguments("2022-03-11", 16)]   // animation, 2022 or later
+    [Arguments(null, 16)]           // animation, year unknown
+    [Arguments("2009-12-18", 878)]  // live action
+    public async Task LoadAsync_DefaultsAvsTweakOffForAllMovies(string? releaseDate, int genreId)
     {
         using Harness h = new(_ => new TmdbSearchResults(new TmdbMovie("Movie", releaseDate, genreId)).ToResponse());
         h.Fs.AddFile(@"M:\Movies\Movie.3d.mvc.mkv");
-        Job job = new() { ApplyAvsTweak = !expectedTweak };
+        Job job = new() { ApplyAvsTweak = true };
 
         await h.Runner.LoadAsync(job, @"M:\Movies\Movie.3d.mvc.mkv");
 
-        await Assert.That(job.ApplyAvsTweak).IsEqualTo(expectedTweak);
+        await Assert.That(job.ApplyAvsTweak).IsFalse();
     }
 
     [Test]
