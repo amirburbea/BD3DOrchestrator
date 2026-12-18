@@ -475,15 +475,15 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// Rewrites a BD3D2MK3D project generated with <c>use_x265=1</c> to encode 10-bit HEVC via ffmpeg's <c>hevc_qsv</c> (VME mode),
     /// and updates <c>__TAGS_3D.xml</c> + the video track name in <c>__MUX_3D_OPTIONS.json</c> so MediaInfo stays accurate.
     /// </summary>
-    public void PatchForQsv(string projectMkv3dDir, int icq, bool useVpp, StereoStyle stereoStyle)
+    public void PatchForQsv(string projectMkv3dDir, int qp, bool useVpp, StereoStyle stereoStyle)
     {
         QsvProfile qsv = profile.Hevc.Qsv;
         string inputPipeline = useVpp ? qsv.VppFilter : qsv.SoftwareFilter;
         string qsvFlags = qsv.Flags
             .Replace("{filter}", inputPipeline)
-            .Replace("{quality}", icq.ToString(CultureInfo.InvariantCulture));
-        string summary = useVpp ? $"10-bit hevc_qsv (ICQ {icq}, vpp_qsv)" : $"10-bit hevc_qsv (ICQ {icq})";
-        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_qsv", qsvFlags, "[QSV]", summary, $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit QSV ICQ {icq})");
+            .Replace("{quality}", qp.ToString(CultureInfo.InvariantCulture));
+        string summary = useVpp ? $"10-bit hevc_qsv (CQP {qp}, vpp_qsv)" : $"10-bit hevc_qsv (CQP {qp})";
+        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_qsv", qsvFlags, "[QSV]", summary, $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit QSV CQP {qp})");
     }
 
     private void PatchForHardwareHevc(string projectMkv3dDir, string encoderName, string encoderFlags, string logTag, string logSummary, string trackName)

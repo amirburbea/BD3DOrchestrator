@@ -34,7 +34,7 @@ public sealed class StereoStyleTests
               "FullResX264Level": "force 5.1",
               "Hevc": {
                 "Nvenc": { "Cq": 20, "Flags": "-c:v hevc_nvenc -cq {quality}" },
-                "Qsv": { "Icq": 17, "SoftwareFilter": "-vf sw", "VppFilter": "-vf vpp", "Flags": "{filter} -global_quality {quality}" }
+                "Qsv": { "Qp": 31, "SoftwareFilter": "-vf sw", "VppFilter": "-vf vpp", "Flags": "{filter} -q:v {quality}" }
               },
               "Settings": { "x264crf": 18 }
             }
@@ -46,8 +46,8 @@ public sealed class StereoStyleTests
         await Assert.That(profile.FullResX264Level).IsEqualTo("force 5.1");
         await Assert.That(profile.Hevc.Nvenc.Cq).IsEqualTo(20);
         await Assert.That(profile.Hevc.Nvenc.ExtraQualityCq).IsEqualTo(19);
-        await Assert.That(profile.Hevc.Qsv.Icq).IsEqualTo(17);
-        await Assert.That(profile.Hevc.Qsv.ExtraQualityIcq).IsEqualTo(16);
+        await Assert.That(profile.Hevc.Qsv.Qp).IsEqualTo(31);
+        await Assert.That(profile.Hevc.Qsv.ExtraQualityQp).IsEqualTo(30);
         await Assert.That(profile.Hevc.Qsv.VppFilter).IsEqualTo("-vf vpp");
     }
 
@@ -99,6 +99,6 @@ public sealed class StereoStyleTests
     public async Task HevcExtraQuality_IsOneStepBelowBase_NeverBelowOne(int baseValue, int expected)
     {
         await Assert.That(new NvencProfile(Cq: baseValue).ExtraQualityCq).IsEqualTo(expected);
-        await Assert.That(new QsvProfile(Icq: baseValue).ExtraQualityIcq).IsEqualTo(expected);
+        await Assert.That(new QsvProfile(Qp: baseValue).ExtraQualityQp).IsEqualTo(expected);
     }
 }

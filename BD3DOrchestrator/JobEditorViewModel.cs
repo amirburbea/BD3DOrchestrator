@@ -71,7 +71,7 @@ public sealed class JobEditorViewModel : ObservableObject
                 return this.SelectedHardwareEncoder switch
                 {
                     HardwareEncoder.Nvenc => $"Extra quality: encode at CQ {this._profile.Hevc.Nvenc.ExtraQualityCq} instead of {this._profile.Hevc.Nvenc.Cq} (bigger file)",
-                    HardwareEncoder.QsvVpp or HardwareEncoder.Qsv => $"Extra quality: encode at ICQ {this._profile.Hevc.Qsv.ExtraQualityIcq} instead of {this._profile.Hevc.Qsv.Icq} (bigger file)",
+                    HardwareEncoder.QsvVpp or HardwareEncoder.Qsv => $"Extra quality: encode at CQP {this._profile.Hevc.Qsv.ExtraQualityQp} instead of {this._profile.Hevc.Qsv.Qp} (bigger file)",
                     _ => string.Empty
                 };
             }
@@ -84,8 +84,8 @@ public sealed class JobEditorViewModel : ObservableObject
     public string HardwareQualitySummary => this.SelectedHardwareEncoder switch
     {
         HardwareEncoder.Nvenc => $"10-bit hevc_nvenc — CQ {this._profile.Hevc.Nvenc.Cq}, or CQ {this._profile.Hevc.Nvenc.ExtraQualityCq} with Extra Quality",
-        HardwareEncoder.QsvVpp => $"10-bit hevc_qsv (vpp_qsv) — ICQ {this._profile.Hevc.Qsv.Icq}, or ICQ {this._profile.Hevc.Qsv.ExtraQualityIcq} with Extra Quality",
-        HardwareEncoder.Qsv => $"10-bit hevc_qsv (software p010le) — ICQ {this._profile.Hevc.Qsv.Icq}, or ICQ {this._profile.Hevc.Qsv.ExtraQualityIcq} with Extra Quality",
+        HardwareEncoder.QsvVpp => $"10-bit hevc_qsv (vpp_qsv) — CQP {this._profile.Hevc.Qsv.Qp}, or CQP {this._profile.Hevc.Qsv.ExtraQualityQp} with Extra Quality",
+        HardwareEncoder.Qsv => $"10-bit hevc_qsv (software p010le) — CQP {this._profile.Hevc.Qsv.Qp}, or CQP {this._profile.Hevc.Qsv.ExtraQualityQp} with Extra Quality",
         _ => string.Empty
     };
 

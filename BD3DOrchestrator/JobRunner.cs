@@ -124,7 +124,7 @@ public sealed class JobRunner(
         bool useNvenc = job.UseNvenc;
         bool useQsv = !useNvenc && job.UseQsv;
         int nvencCq = job.UseExtraQuality ? profile.Hevc.Nvenc.ExtraQualityCq : profile.Hevc.Nvenc.Cq;
-        int qsvIcq = job.UseExtraQuality ? profile.Hevc.Qsv.ExtraQualityIcq : profile.Hevc.Qsv.Icq;
+        int qsvQp = job.UseExtraQuality ? profile.Hevc.Qsv.ExtraQualityQp : profile.Hevc.Qsv.Qp;
         string stealPath = job.StealPath.Trim();
         bool stealAudio = !string.IsNullOrEmpty(stealPath) && job.StealAudio;
         bool stealSubtitles = !string.IsNullOrEmpty(stealPath) && job.StealSubtitles;
@@ -136,7 +136,7 @@ public sealed class JobRunner(
         }
         else if (useQsv)
         {
-            logger.Log($"[Profile] QSV HEVC 10-bit: ICQ {qsvIcq} (uses ffmpeg hevc_qsv instead of x264).");
+            logger.Log($"[Profile] QSV HEVC 10-bit: CQP {qsvQp} (uses ffmpeg hevc_qsv instead of x264).");
         }
         else if (job.UseExtraQuality)
         {
@@ -310,7 +310,7 @@ public sealed class JobRunner(
         {
             bool useQsvVpp = job.UseQsvVpp
                 || (this._probedCapabilities is null && await pipeline.ProbeQsvVppAsync(cancellationToken).ConfigureAwait(false));
-            pipeline.PatchForQsv(projectFolder, qsvIcq, useQsvVpp, stereoStyle);
+            pipeline.PatchForQsv(projectFolder, qsvQp, useQsvVpp, stereoStyle);
         }
         try
         {
@@ -321,7 +321,7 @@ public sealed class JobRunner(
             }
             else if (useQsv)
             {
-                record += $"encoder=hevc_qsv{Environment.NewLine}qsv_icq={qsvIcq}{Environment.NewLine}";
+                record += $"encoder=hevc_qsv{Environment.NewLine}qsv_qp={qsvQp}{Environment.NewLine}";
             }
             else if (crfOverride is { } recordedCrf)
             {

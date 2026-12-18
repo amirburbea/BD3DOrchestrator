@@ -18,13 +18,13 @@ public sealed record NvencProfile(
 }
 
 public sealed record QsvProfile(
-    int Icq = 16,
+    int Qp = 32,
     string SoftwareFilter = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\"",
     string VppFilter = "-init_hw_device qsv=hw -filter_hw_device hw -vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=nv12,hwupload,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\"",
-    string Flags = "{filter} -c:v hevc_qsv -low_power 0 -preset veryslow -global_quality {quality} -extbrc 1 -look_ahead_depth 32 -bf 4 -b_strategy 1 -adaptive_i 1 -adaptive_b 1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
+    string Flags = "{filter} -c:v hevc_qsv -low_power 0 -preset veryslow -q:v {quality} -i_qfactor 1 -i_qoffset -2 -b_qfactor 1 -b_qoffset 1 -bf 4 -b_strategy 1 -adaptive_i 1 -adaptive_b 1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
 {
-    /// <summary>One ICQ step below <see cref="Icq"/>, as Extra Quality is for x264 CRF. Never below 1, the lowest ICQ.</summary>
-    public int ExtraQualityIcq => Math.Max(1, this.Icq - 1);
+    /// <summary>One QP step below <see cref="Qp"/>, as Extra Quality is for x264 CRF. Never below 1, the lowest QP.</summary>
+    public int ExtraQualityQp => Math.Max(1, this.Qp - 1);
 }
 
 public sealed record HevcProfile(NvencProfile Nvenc, QsvProfile Qsv)
@@ -138,7 +138,7 @@ public sealed class EncodeProfile : IEncodeProfile
             .Append(this.MkvTitleTemplate).Append('\n')
             .Append(this.FullResX264Level).Append('\n')
             .Append(this.Hevc.Nvenc.Cq).Append('/').Append(this.Hevc.Nvenc.Flags).Append('\n')
-            .Append(this.Hevc.Qsv.Icq).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n');
+            .Append(this.Hevc.Qsv.Qp).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n');
         foreach ((string key, string value) in this._settings.OrderBy(setting => setting.Key, StringComparer.Ordinal))
         {
             canon.Append(key).Append('=').Append(value).Append('\n');
@@ -168,7 +168,7 @@ public sealed class EncodeProfile : IEncodeProfile
         {
             qsv = qsv with
             {
-                Icq = ReadInt(qsvElem, nameof(QsvProfile.Icq), qsv.Icq),
+                Qp = ReadInt(qsvElem, nameof(QsvProfile.Qp), qsv.Qp),
                 SoftwareFilter = ReadString(qsvElem, nameof(QsvProfile.SoftwareFilter), qsv.SoftwareFilter),
                 VppFilter = ReadString(qsvElem, nameof(QsvProfile.VppFilter), qsv.VppFilter),
                 Flags = ReadString(qsvElem, nameof(QsvProfile.Flags), qsv.Flags)

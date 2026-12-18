@@ -263,9 +263,9 @@ public sealed class JobRunnerTests
     }
 
     [Test]
-    [Arguments(false, 16, 0, true)]
-    [Arguments(true, 15, -9, false)]
-    public async Task RunAsync_UseQsv_SetsUseX265InHookAndPatchesEncodeCmd(bool extraQuality, int expectedIcq, int vppProbeExitCode, bool expectVpp)
+    [Arguments(false, 32, 0, true)]
+    [Arguments(true, 31, -9, false)]
+    public async Task RunAsync_UseQsv_SetsUseX265InHookAndPatchesEncodeCmd(bool extraQuality, int expectedQp, int vppProbeExitCode, bool expectVpp)
     {
         using Harness h = new();
         h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
@@ -282,9 +282,9 @@ public sealed class JobRunnerTests
         await Assert.That(hook).DoesNotContain("x264crf \"17\"");
         string cmd = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains("-c:v hevc_qsv");
-        await Assert.That(cmd).Contains($"-global_quality {expectedIcq}");
+        await Assert.That(cmd).Contains($"-q:v {expectedQp}");
         await Assert.That(cmd.Contains("vpp_qsv")).IsEqualTo(expectVpp);
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"qsv_icq={expectedIcq}");
+        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"qsv_qp={expectedQp}");
     }
 
     [Test]
