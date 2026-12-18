@@ -20,7 +20,7 @@ public sealed record NvencProfile(
 public sealed record QsvProfile(
     int Icq = 16,
     string SoftwareFilter = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\"",
-    string VppFilter = "-init_hw_device dxva2=dx -init_hw_device qsv=hw@dx -filter_hw_device hw -vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=nv12,hwupload=extra_hw_frames=16,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\"",
+    string VppFilter = "-init_hw_device qsv=hw -filter_hw_device hw -vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=nv12,hwupload,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\"",
     string Flags = "{filter} -c:v hevc_qsv -low_power 0 -preset veryslow -global_quality {quality} -extbrc 1 -look_ahead_depth 32 -bf 4 -b_strategy 1 -adaptive_i 1 -adaptive_b 1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
 {
     /// <summary>One ICQ step below <see cref="Icq"/>, as Extra Quality is for x264 CRF. Never below 1, the lowest ICQ.</summary>

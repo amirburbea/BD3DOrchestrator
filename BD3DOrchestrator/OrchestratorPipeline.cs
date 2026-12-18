@@ -416,7 +416,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     public Task<bool> ProbeQsvVppAsync(CancellationToken cancellationToken = default)
     {
         return this.RunFfmpegProbeAsync(
-            "-v error -f lavfi -i color=black:s=256x256:d=0.1 -frames:v 1 -init_hw_device dxva2=dx -init_hw_device qsv=hw@dx -filter_hw_device hw -vf \"format=nv12,hwupload=extra_hw_frames=16,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\" -c:v hevc_qsv -f null -",
+            "-v error -f lavfi -i color=black:s=256x256:d=0.1 -frames:v 1 -init_hw_device qsv=hw -filter_hw_device hw -vf \"format=nv12,hwupload,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\" -c:v hevc_qsv -f null -",
             cancellationToken
         );
     }

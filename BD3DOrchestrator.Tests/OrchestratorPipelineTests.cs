@@ -586,7 +586,7 @@ public sealed class OrchestratorPipelineTests
         pipeline.PatchForQsv(@"P:\Proj\MKV3D", icq: 17, useVpp: true, StereoStyle.HalfTab);
 
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
-        await Assert.That(cmd).Contains("-init_hw_device dxva2=dx -init_hw_device qsv=hw@dx -filter_hw_device hw");
+        await Assert.That(cmd).Contains("-init_hw_device qsv=hw -filter_hw_device hw");
         await Assert.That(cmd).Contains("vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv");
     }
 }
