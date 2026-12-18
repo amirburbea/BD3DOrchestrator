@@ -75,7 +75,7 @@ public sealed class MainWindowViewModelTests
         await Assert.That(vm.SelectedHardwareEncoder).IsEqualTo(HardwareEncoder.Nvenc);
         await Assert.That(vm.AvailableHardwareEncoders).Contains(HardwareEncoder.Nvenc);
         await Assert.That(vm.AvailableHardwareEncoders).DoesNotContain(HardwareEncoder.Qsv);
-        await Assert.That(vm.HardwareQualitySummary).Contains("CQ 19");
+        await Assert.That(vm.HardwareQualitySummary).Contains("CQP 20");
         await Assert.That(vm.Job.UseNvenc).IsTrue();
         await Assert.That(vm.Job.UseQsv).IsFalse();
 
@@ -123,7 +123,7 @@ public sealed class MainWindowViewModelTests
 
         await Assert.That(vm.AvailableHardwareEncoders.Count).IsEqualTo(3);
         await Assert.That(vm.SelectedHardwareEncoder).IsEqualTo(HardwareEncoder.Nvenc);
-        await Assert.That(vm.ExtraQualityLabel).Contains("CQ 18 instead of 19");
+        await Assert.That(vm.ExtraQualityLabel).Contains("CQP 19 instead of 20");
         await Assert.That(vm.Job.UseNvenc).IsTrue();
         await Assert.That(vm.Job.UseQsv).IsFalse();
         await Assert.That(vm.Job.UseQsvVpp).IsFalse();

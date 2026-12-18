@@ -465,10 +465,15 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// Rewrites a BD3D2MK3D project generated with <c>use_x265=1</c> to encode 10-bit HEVC via ffmpeg's <c>hevc_nvenc</c>,
     /// and updates <c>__TAGS_3D.xml</c> + the video track name in <c>__MUX_3D_OPTIONS.json</c> so MediaInfo stays accurate.
     /// </summary>
-    public void PatchForNvenc(string projectMkv3dDir, int cq, StereoStyle stereoStyle)
+    public void PatchForNvenc(string projectMkv3dDir, int qp, StereoStyle stereoStyle)
     {
-        string nvencFlags = profile.Hevc.Nvenc.Flags.Replace("{quality}", cq.ToString(CultureInfo.InvariantCulture));
-        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQ {cq})", $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit NVENC CQ {cq})");
+        int qpI = Math.Max(1, qp - 2);
+        int qpB = qp + 1;
+        string nvencFlags = profile.Hevc.Nvenc.Flags
+            .Replace("{qp_i}", qpI.ToString(CultureInfo.InvariantCulture))
+            .Replace("{quality}", qp.ToString(CultureInfo.InvariantCulture))
+            .Replace("{qp_b}", qpB.ToString(CultureInfo.InvariantCulture));
+        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQP {qp})", $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit NVENC CQP {qp})");
     }
 
     /// <summary>

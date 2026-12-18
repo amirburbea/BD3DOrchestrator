@@ -123,7 +123,7 @@ public sealed class JobRunner(
         bool applyAvsTweak = job.ApplyAvsTweak;
         bool useNvenc = job.UseNvenc;
         bool useQsv = !useNvenc && job.UseQsv;
-        int nvencCq = job.UseExtraQuality ? profile.Hevc.Nvenc.ExtraQualityCq : profile.Hevc.Nvenc.Cq;
+        int nvencQp = job.UseExtraQuality ? profile.Hevc.Nvenc.ExtraQualityQp : profile.Hevc.Nvenc.Qp;
         int qsvQp = job.UseExtraQuality ? profile.Hevc.Qsv.ExtraQualityQp : profile.Hevc.Qsv.Qp;
         string stealPath = job.StealPath.Trim();
         bool stealAudio = !string.IsNullOrEmpty(stealPath) && job.StealAudio;
@@ -132,7 +132,7 @@ public sealed class JobRunner(
         decimal? crfOverride = null;
         if (useNvenc)
         {
-            logger.Log($"[Profile] NVENC HEVC 10-bit: CQ {nvencCq} (uses ffmpeg hevc_nvenc instead of x264).");
+            logger.Log($"[Profile] NVENC HEVC 10-bit: CQP {nvencQp} (uses ffmpeg hevc_nvenc instead of x264).");
         }
         else if (useQsv)
         {
@@ -304,7 +304,7 @@ public sealed class JobRunner(
         pipeline.ApplyOutputNaming(projectFolder, titleToUse, stereoStyle);
         if (useNvenc)
         {
-            pipeline.PatchForNvenc(projectFolder, nvencCq, stereoStyle);
+            pipeline.PatchForNvenc(projectFolder, nvencQp, stereoStyle);
         }
         else if (useQsv)
         {
@@ -317,7 +317,7 @@ public sealed class JobRunner(
             string record = $"hash={profile.Hash}{Environment.NewLine}source={profile.SourcePath}{Environment.NewLine}stereo_style={stereoStyle}{Environment.NewLine}";
             if (useNvenc)
             {
-                record += $"encoder=hevc_nvenc{Environment.NewLine}nvenc_cq={nvencCq}{Environment.NewLine}";
+                record += $"encoder=hevc_nvenc{Environment.NewLine}nvenc_qp={nvencQp}{Environment.NewLine}";
             }
             else if (useQsv)
             {

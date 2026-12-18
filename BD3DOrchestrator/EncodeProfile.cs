@@ -10,11 +10,11 @@ using System.Text.Json;
 namespace BD3DOrchestrator;
 
 public sealed record NvencProfile(
-    int Cq = 19,
-    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -rc vbr -cq {quality} -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
+    int Qp = 20,
+    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -rc constqp -init_qpI {qp_i} -init_qpP {quality} -init_qpB {qp_b} -multipass fullres -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
 {
-    /// <summary>One CQ step below <see cref="Cq"/>, as Extra Quality is for x264 CRF. Never below 1: <c>-cq 0</c> means "auto".</summary>
-    public int ExtraQualityCq => Math.Max(1, this.Cq - 1);
+    /// <summary>One QP step below <see cref="Qp"/>, as Extra Quality is for x264 CRF. Never below 1, the lowest QP.</summary>
+    public int ExtraQualityQp => Math.Max(1, this.Qp - 1);
 }
 
 public sealed record QsvProfile(
@@ -137,7 +137,7 @@ public sealed class EncodeProfile : IEncodeProfile
         canon.Append(this.OutputNameTemplate).Append('\n')
             .Append(this.MkvTitleTemplate).Append('\n')
             .Append(this.FullResX264Level).Append('\n')
-            .Append(this.Hevc.Nvenc.Cq).Append('/').Append(this.Hevc.Nvenc.Flags).Append('\n')
+            .Append(this.Hevc.Nvenc.Qp).Append('/').Append(this.Hevc.Nvenc.Flags).Append('\n')
             .Append(this.Hevc.Qsv.Qp).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n');
         foreach ((string key, string value) in this._settings.OrderBy(setting => setting.Key, StringComparer.Ordinal))
         {
@@ -160,7 +160,7 @@ public sealed class EncodeProfile : IEncodeProfile
         {
             nvenc = nvenc with
             {
-                Cq = ReadInt(nvencElem, nameof(NvencProfile.Cq), nvenc.Cq),
+                Qp = ReadInt(nvencElem, nameof(NvencProfile.Qp), nvenc.Qp),
                 Flags = ReadString(nvencElem, nameof(NvencProfile.Flags), nvenc.Flags)
             };
         }

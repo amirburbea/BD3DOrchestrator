@@ -454,12 +454,13 @@ public sealed class OrchestratorPipelineTests
         fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Half-T&B (x265)","--stereo-mode","0:3","--language","0:eng","--default-duration","0:24000/1001p","MKV3D_3D.265"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        pipeline.PatchForNvenc(@"P:\Proj\MKV3D", cq: 19, StereoStyle.HalfTab);
+        pipeline.PatchForNvenc(@"P:\Proj\MKV3D", qp: 20, StereoStyle.HalfTab);
 
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains(@"""C:\tools\ffmpeg.exe"" -y -i ""__ENCODE_3D_MOVIE.avs"" -vf ""setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le"" -c:v hevc_nvenc");
-        await Assert.That(cmd).Contains("-cq 19");
-        await Assert.That(cmd).Contains("-aq-strength 4");
+        await Assert.That(cmd).Contains("-rc constqp -init_qpI 18 -init_qpP 20 -init_qpB 21");
+        await Assert.That(cmd).DoesNotContain("-spatial-aq");
+        await Assert.That(cmd).DoesNotContain("-temporal-aq");
         await Assert.That(cmd).Contains("-qp_cb_offset -2 -qp_cr_offset -2");
         await Assert.That(cmd).Contains("-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709");
         await Assert.That(cmd).Contains(@"-f hevc ""MKV3D_3D.265""");
@@ -472,7 +473,7 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(tags).DoesNotContain("--crf 18");
 
         string mux = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json");
-        await Assert.That(mux).Contains("0:3D Half-T&B (HEVC 10-bit NVENC CQ 19)");
+        await Assert.That(mux).Contains("0:3D Half-T&B (HEVC 10-bit NVENC CQP 20)");
     }
 
     [Test]

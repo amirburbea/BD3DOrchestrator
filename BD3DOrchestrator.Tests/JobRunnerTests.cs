@@ -223,9 +223,9 @@ public sealed class JobRunnerTests
     }
 
     [Test]
-    [Arguments(false, 19)]
-    [Arguments(true, 18)]
-    public async Task RunAsync_UseNvenc_SetsUseX265InHookAndPatchesEncodeCmd(bool extraQuality, int expectedCq)
+    [Arguments(false, 20)]
+    [Arguments(true, 19)]
+    public async Task RunAsync_UseNvenc_SetsUseX265InHookAndPatchesEncodeCmd(bool extraQuality, int expectedQp)
     {
         using Harness h = new();
         h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
@@ -240,8 +240,8 @@ public sealed class JobRunnerTests
         await Assert.That(hook).Contains("set ::use_x265 \"1\"");
         await Assert.That(hook).DoesNotContain("x264crf \"17\"");
         await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains($"-c:v hevc_nvenc");
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains($"-cq {expectedCq}");
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"nvenc_cq={expectedCq}");
+        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains($"-init_qpP {expectedQp}");
+        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"nvenc_qp={expectedQp}");
     }
 
     [Test]
@@ -497,7 +497,7 @@ public sealed class JobRunnerTests
         await Assert.That(hook).DoesNotContain("force_level");
         string mux = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json");
         await Assert.That(mux).Contains("Up.3d.sbs.mkv");
-        await Assert.That(mux).Contains("0:3D Full-SBS (HEVC 10-bit NVENC CQ 19)");
+        await Assert.That(mux).Contains("0:3D Full-SBS (HEVC 10-bit NVENC CQP 20)");
         string postProcess = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__POSTPROCESS_3D.cmd");
         await Assert.That(postProcess).Contains("""
             "mkvpropedit.exe" "Up.3d.sbs.mkv" --edit track:v1 --delete display-width --delete display-height

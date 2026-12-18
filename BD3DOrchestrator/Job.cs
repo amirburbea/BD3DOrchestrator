@@ -50,7 +50,7 @@ public sealed class Job : ObservableObject
     }
 
     /// <summary>
-    /// Encode 10-bit HEVC via NVIDIA NVENC (CQ 19, or CQ 18 with Extra Quality) instead of x264.
+    /// Encode 10-bit HEVC via NVIDIA NVENC (CQP 20, or CQP 19 with Extra Quality) instead of x264.
     /// </summary>
     public bool UseNvenc
     {
