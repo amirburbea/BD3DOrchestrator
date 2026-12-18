@@ -470,6 +470,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         int qpI = Math.Max(1, qp - 2);
         int qpB = qp + 1;
         string nvencFlags = profile.Hevc.Nvenc.Flags
+            .Replace("{level}", stereoStyle.IsFull ? "5.0" : "4.1")
             .Replace("{qp_i}", qpI.ToString(CultureInfo.InvariantCulture))
             .Replace("{quality}", qp.ToString(CultureInfo.InvariantCulture))
             .Replace("{qp_b}", qpB.ToString(CultureInfo.InvariantCulture));

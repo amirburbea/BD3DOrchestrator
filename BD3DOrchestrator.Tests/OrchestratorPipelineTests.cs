@@ -458,7 +458,7 @@ public sealed class OrchestratorPipelineTests
 
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains(@"""C:\tools\ffmpeg.exe"" -y -i ""__ENCODE_3D_MOVIE.avs"" -vf ""setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le"" -c:v hevc_nvenc");
-        await Assert.That(cmd).Contains("-tier high");
+        await Assert.That(cmd).Contains("-level 4.1 -tier high");
         await Assert.That(cmd).Contains("-rc constqp -init_qpI 18 -init_qpP 20 -init_qpB 21");
         await Assert.That(cmd).DoesNotContain("-spatial-aq");
         await Assert.That(cmd).DoesNotContain("-temporal-aq");

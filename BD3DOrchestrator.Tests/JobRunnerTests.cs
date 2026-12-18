@@ -495,6 +495,7 @@ public sealed class JobRunnerTests
         string hook = await RunAndCaptureHookAsync(h, job);
 
         await Assert.That(hook).DoesNotContain("force_level");
+        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains("-level 5.0 -tier high");
         string mux = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json");
         await Assert.That(mux).Contains("Up.3d.sbs.mkv");
         await Assert.That(mux).Contains("0:3D Full-SBS (HEVC 10-bit NVENC CQP 20)");

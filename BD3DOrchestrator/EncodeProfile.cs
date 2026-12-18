@@ -11,7 +11,7 @@ namespace BD3DOrchestrator;
 
 public sealed record NvencProfile(
     int Qp = 20,
-    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -tier high -rc constqp -init_qpI {qp_i} -init_qpP {quality} -init_qpB {qp_b} -multipass fullres -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
+    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -level {level} -tier high -rc constqp -init_qpI {qp_i} -init_qpP {quality} -init_qpB {qp_b} -multipass fullres -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
 {
     /// <summary>One QP step below <see cref="Qp"/>, as Extra Quality is for x264 CRF. Never below 1, the lowest QP.</summary>
     public int ExtraQualityQp => Math.Max(1, this.Qp - 1);
