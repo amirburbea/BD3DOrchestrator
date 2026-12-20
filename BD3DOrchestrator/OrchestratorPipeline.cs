@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.Intrinsics.X86;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -418,9 +419,12 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string pluginsDir = Path.Combine(settings.ToolsetDirectory, "plugins64bit");
         string flags = profile.Hevc.MvHevc.Flags
             .Replace("{quality}", crf.ToString(CultureInfo.InvariantCulture));
+        string asmFlag = Avx512F.IsSupported && Avx512BW.IsSupported && Avx512DQ.IsSupported && Avx512F.VL.IsSupported
+            ? "--asm avx512 "
+            : string.Empty;
         string encodeBlock =
             $"set \"PATH={EscapeBatchArg(settings.ToolsetDirectory)};{EscapeBatchArg(pluginsDir)};%PATH%\"\r\n" +
-            $"\"{EscapeBatchArg(avs2yuvExe)}\" \"__ENCODE_3D_MOVIE.avs\" -o - | \"{EscapeBatchArg(x265MvExe)}\" --y4m --multiview-config \"mv_config.cfg\" {flags} --csv \"x265_mv.csv\" --output \"MKV3D_3D.265\"";
+            $"\"{EscapeBatchArg(avs2yuvExe)}\" \"__ENCODE_3D_MOVIE.avs\" -o - | \"{EscapeBatchArg(x265MvExe)}\" --y4m --multiview-config \"mv_config.cfg\" {asmFlag}{flags} --csv \"x265_mv.csv\" --output \"MKV3D_3D.265\"";
         string trackName = $"0:{stereoStyle.TrackPrefix} (HEVC 8-bit x265 CRF {crf})";
 
         string encodeCmdPath = Path.Combine(projectMkv3dDir, "__ENCODE_3D.cmd");
