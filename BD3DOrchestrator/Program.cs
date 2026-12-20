@@ -74,8 +74,6 @@ public static class Program
             .AddSingleton<IJobRunner, JobRunner>()
             .AddSingleton<App>()
             .AddSingleton<Func<App>>(sp => () => sp.GetRequiredService<App>())
-            .AddSingleton<HardwareScannerWindow>()
-            .AddSingleton<Func<HardwareScannerWindow>>(sp => () => sp.GetRequiredService<HardwareScannerWindow>())
             .AddSingleton<MainWindow>()
             .AddSingleton<Func<MainWindow>>(sp => () => sp.GetRequiredService<MainWindow>())
             .AddHostedService<ApplicationService>();

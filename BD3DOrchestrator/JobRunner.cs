@@ -23,17 +23,6 @@ public sealed class JobRunner(
     IProcessManager processManager,
     TimeProvider timeProvider) : IJobRunner
 {
-    private HardwareCapabilities? _probedCapabilities;
-
-    public HardwareCapabilities Capabilities => this._probedCapabilities ?? HardwareCapabilities.None;
-
-    public async Task<HardwareCapabilities> ProbeCapabilitiesAsync(CancellationToken cancellationToken = default)
-    {
-        HardwareCapabilities capabilities = await pipeline.ProbeCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
-        this._probedCapabilities = capabilities;
-        return capabilities;
-    }
-
     /// <summary>Inspects the input and fills in the job's title, detection result and suggested options.</summary>
     public async Task LoadAsync(Job job, string path, CancellationToken cancellationToken = default)
     {
@@ -116,10 +105,6 @@ public sealed class JobRunner(
         StereoStyle stereoStyle = job.StereoStyle;
         bool isMvHevc = stereoStyle.IsMvHevc;
         bool applyAvsTweak = job.ApplyAvsTweak;
-        bool useNvenc = !isMvHevc && job.UseNvenc;
-        bool useQsv = !isMvHevc && !useNvenc && job.UseQsv;
-        int nvencQp = job.UseExtraQuality ? profile.Hevc.Nvenc.ExtraQualityQp : profile.Hevc.Nvenc.Qp;
-        int qsvQp = job.UseExtraQuality ? profile.Hevc.Qsv.ExtraQualityQp : profile.Hevc.Qsv.Qp;
         int mvHevcCrf = job.UseExtraQuality ? profile.Hevc.MvHevc.ExtraQualityCrf : profile.Hevc.MvHevc.Crf;
         string stealPath = job.StealPath.Trim();
         bool stealAudio = !string.IsNullOrEmpty(stealPath) && job.StealAudio;
@@ -129,14 +114,6 @@ public sealed class JobRunner(
         if (isMvHevc)
         {
             logger.Log($"[Profile] MV-HEVC 8-bit x265 multiview: CRF {mvHevcCrf} (Full-TAB -> avs2yuv64 | x265_mv_x64 -> MP4Box + ffmpeg block_lr MKV).");
-        }
-        else if (useNvenc)
-        {
-            logger.Log($"[Profile] NVENC HEVC 10-bit: CQ {nvencQp} (uses ffmpeg hevc_nvenc instead of x264).");
-        }
-        else if (useQsv)
-        {
-            logger.Log($"[Profile] QSV HEVC 10-bit: CQP {qsvQp} (uses ffmpeg hevc_qsv instead of x264).");
         }
         else if (job.UseExtraQuality)
         {
@@ -177,7 +154,7 @@ public sealed class JobRunner(
         // This guarantees complete isolation between multiple parallel instances or manual runs.
         string jobTempDir = Path.Combine(Path.GetTempPath(), "BD3DOrchestrator", $"Job_{Guid.NewGuid():N}");
         fileSystem.CreateDirectory(jobTempDir);
-        this.CreatePluginTclHook(jobTempDir, inspection.MkvPath, titleToUse, stereoStyle, crfOverride, isMvHevc || useNvenc || useQsv, stealAudio, stealSubtitles);
+        this.CreatePluginTclHook(jobTempDir, inspection.MkvPath, titleToUse, stereoStyle, crfOverride, isMvHevc, stealAudio, stealSubtitles);
         ProcessHandle? bd3dProcess = null;
         try
         {
@@ -306,30 +283,12 @@ public sealed class JobRunner(
         {
             pipeline.PatchForMvHevc(projectFolder, mvHevcCrf, stereoStyle);
         }
-        else if (useNvenc)
-        {
-            pipeline.PatchForNvenc(projectFolder, nvencQp, stereoStyle);
-        }
-        else if (useQsv)
-        {
-            bool useQsvVpp = job.UseQsvVpp
-                || (this._probedCapabilities is null && await pipeline.ProbeQsvVppAsync(cancellationToken).ConfigureAwait(false));
-            pipeline.PatchForQsv(projectFolder, qsvQp, useQsvVpp, stereoStyle);
-        }
         try
         {
             string record = $"hash={profile.Hash}{Environment.NewLine}source={profile.SourcePath}{Environment.NewLine}stereo_style={stereoStyle}{Environment.NewLine}";
             if (isMvHevc)
             {
                 record += $"encoder=x265_mvhevc{Environment.NewLine}mvhevc_crf={mvHevcCrf}{Environment.NewLine}";
-            }
-            else if (useNvenc)
-            {
-                record += $"encoder=hevc_nvenc{Environment.NewLine}nvenc_qp={nvencQp}{Environment.NewLine}";
-            }
-            else if (useQsv)
-            {
-                record += $"encoder=hevc_qsv{Environment.NewLine}qsv_qp={qsvQp}{Environment.NewLine}";
             }
             else if (crfOverride is { } recordedCrf)
             {
@@ -416,7 +375,7 @@ public sealed class JobRunner(
         }
     }
 
-    private void CreatePluginTclHook(string jobTempDir, string mkvPath, string movieTitle, StereoStyle stereoStyle, decimal? crfOverride, bool useHardwareHevc, bool skipAudio, bool skipSubtitles)
+    private void CreatePluginTclHook(string jobTempDir, string mkvPath, string movieTitle, StereoStyle stereoStyle, decimal? crfOverride, bool useMvHevc, bool skipAudio, bool skipSubtitles)
     {
         try
         {
@@ -425,14 +384,14 @@ public sealed class JobRunner(
             overrides.AppendLine("# --- Per-movie override ---");
             AppendTclSetting(overrides, "half", stereoStyle.Bd3dHalfValue.ToString(CultureInfo.InvariantCulture));
             AppendTclSetting(overrides, "stereomode", stereoStyle.Bd3dStereoModeValue.ToString(CultureInfo.InvariantCulture));
-            if (useHardwareHevc)
+            if (useMvHevc)
             {
                 AppendTclSetting(overrides, "use_x265", "1");
             }
             else
             {
                 // A 1920x2160 or 3840x1080 frame needs h264 level 5.0, and BD3D2MK3D refuses lower for Full.
-                // Only x264 needs this: BD3D2MK3D applies no level when use_x265 is set (the hardware HEVC path).
+                // Only x264 needs this: BD3D2MK3D applies no level when use_x265 is set (the MV-HEVC path).
                 if (stereoStyle.IsFull)
                 {
                     AppendTclSetting(overrides, "force_level", profile.FullResX264Level);

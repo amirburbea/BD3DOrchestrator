@@ -426,171 +426,6 @@ public sealed class OrchestratorPipelineTests
     }
 
     [Test]
-    public async Task PatchForNvenc_RewritesEncodeCmdTagsAndMuxTrackName()
-    {
-        FakeFileSystem fs = new();
-        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D.cmd", """
-            @echo off
-            set path=C:\tools\plugins64bit;%path%
-            @echo on
-            "C:\tools\x265_x64.exe" --crf 18 --output "MKV3D_3D.265" "__ENCODE_3D_MOVIE.avs"
-            @echo off
-            if exist "__MUX_3D.cmd" cmd /c "__MUX_3D.cmd"
-            """);
-        fs.AddFile(@"P:\Proj\MKV3D\__TAGS_3D.xml", """
-            <Tags>
-              <Tag>
-                <Simple>
-                  <Name>ENCODER</Name>
-                  <String>x265_x64.exe</String>
-                </Simple>
-                <Simple>
-                  <Name>ENCODER_SETTINGS</Name>
-                  <String>--crf 18 --preset slow</String>
-                </Simple>
-              </Tag>
-            </Tags>
-            """);
-        fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Half-T&B (x265)","--stereo-mode","0:3","--language","0:eng","--default-duration","0:24000/1001p","MKV3D_3D.265"]""");
-        OrchestratorPipeline pipeline = CreatePipeline(fs);
-
-        pipeline.PatchForNvenc(@"P:\Proj\MKV3D", qp: 19, StereoStyle.HalfTab);
-
-        string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
-        await Assert.That(cmd).Contains(@"""C:\tools\ffmpeg.exe"" -y -i ""__ENCODE_3D_MOVIE.avs"" -vf ""setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le"" -c:v hevc_nvenc");
-        await Assert.That(cmd).Contains("-level 5.1 -tier high");
-        await Assert.That(cmd).Contains("-rc vbr -cq 19 -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qmin 0 -qmax 21");
-        await Assert.That(cmd).Contains("-qp_cb_offset -2 -qp_cr_offset -2");
-        await Assert.That(cmd).Contains("-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709");
-        await Assert.That(cmd).Contains(@"-f hevc ""MKV3D_3D.265""");
-        await Assert.That(cmd).DoesNotContain("x265_x64.exe");
-
-        string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
-        await Assert.That(tags).Contains("ffmpeg (hevc_nvenc)");
-        await Assert.That(tags).Contains("-c:v hevc_nvenc");
-        await Assert.That(tags).DoesNotContain("x265_x64.exe");
-        await Assert.That(tags).DoesNotContain("--crf 18");
-
-        string mux = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json");
-        await Assert.That(mux).Contains("0:3D Half-T&B (HEVC 10-bit NVENC CQ 19)");
-    }
-
-    [Test]
-    [Arguments(0, true)]
-    [Arguments(-1, false)]
-    public async Task ProbeNvencAsync_ReturnsTrueOnlyOnZeroExit(int exitCode, bool expected)
-    {
-        FakeFileSystem fs = new();
-        FakeProcessRunner runner = new FakeProcessRunner().EnqueueResult(exitCode: exitCode);
-        OrchestratorPipeline pipeline = CreatePipeline(fs, runner);
-
-        bool actual = await pipeline.ProbeNvencAsync();
-
-        await Assert.That(actual).IsEqualTo(expected);
-        await Assert.That(runner.Calls[0].Executable).IsEqualTo(@"C:\tools\ffmpeg.exe");
-        await Assert.That(runner.Calls[0].Arguments).Contains("-c:v hevc_nvenc");
-    }
-
-    [Test]
-    public async Task PatchForQsv_RewritesEncodeCmdTagsAndMuxTrackName()
-    {
-        FakeFileSystem fs = new();
-        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D.cmd", """
-            @echo off
-            set path=C:\tools\plugins64bit;%path%
-            @echo on
-            "C:\tools\x265_x64.exe" --crf 18 --output "MKV3D_3D.265" "__ENCODE_3D_MOVIE.avs"
-            @echo off
-            if exist "__MUX_3D.cmd" cmd /c "__MUX_3D.cmd"
-            """);
-        fs.AddFile(@"P:\Proj\MKV3D\__TAGS_3D.xml", """
-            <Tags>
-              <Tag>
-                <Simple>
-                  <Name>ENCODER</Name>
-                  <String>x265_x64.exe</String>
-                </Simple>
-                <Simple>
-                  <Name>ENCODER_SETTINGS</Name>
-                  <String>--crf 18 --preset slow</String>
-                </Simple>
-              </Tag>
-            </Tags>
-            """);
-        fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Half-T&B (x265)","--stereo-mode","0:3","--language","0:eng","--default-duration","0:24000/1001p","MKV3D_3D.265"]""");
-        OrchestratorPipeline pipeline = CreatePipeline(fs);
-
-        pipeline.PatchForQsv(@"P:\Proj\MKV3D", qp: 32, useVpp: false, StereoStyle.HalfTab);
-
-        string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
-        await Assert.That(cmd).Contains(@"""C:\tools\ffmpeg.exe"" -y -i ""__ENCODE_3D_MOVIE.avs"" -vf ""setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le"" -c:v hevc_qsv");
-        await Assert.That(cmd).Contains("-low_power 0 -preset veryslow -q:v 32");
-        await Assert.That(cmd).Contains("-i_qfactor 1 -i_qoffset -2 -b_qfactor 1 -b_qoffset 1");
-        await Assert.That(cmd).Contains("-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709");
-        await Assert.That(cmd).Contains(@"-f hevc ""MKV3D_3D.265""");
-        await Assert.That(cmd).DoesNotContain("x265_x64.exe");
-
-        string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
-        await Assert.That(tags).Contains("ffmpeg (hevc_qsv)");
-        await Assert.That(tags).Contains("-c:v hevc_qsv");
-        await Assert.That(tags).DoesNotContain("x265_x64.exe");
-        await Assert.That(tags).DoesNotContain("--crf 18");
-
-        string mux = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json");
-        await Assert.That(mux).Contains("0:3D Half-T&B (HEVC 10-bit QSV CQP 32)");
-    }
-
-    [Test]
-    [Arguments(0, true)]
-    [Arguments(-1, false)]
-    public async Task ProbeQsvAsync_ReturnsTrueOnlyOnZeroExit(int exitCode, bool expected)
-    {
-        FakeFileSystem fs = new();
-        FakeProcessRunner runner = new FakeProcessRunner().EnqueueResult(exitCode: exitCode);
-        OrchestratorPipeline pipeline = CreatePipeline(fs, runner);
-
-        bool actual = await pipeline.ProbeQsvAsync();
-
-        await Assert.That(actual).IsEqualTo(expected);
-        await Assert.That(runner.Calls[0].Executable).IsEqualTo(@"C:\tools\ffmpeg.exe");
-        await Assert.That(runner.Calls[0].Arguments).Contains("-c:v hevc_qsv");
-    }
-
-    [Test]
-    [Arguments(0, true)]
-    [Arguments(-9, false)]
-    public async Task ProbeQsvVppAsync_ReturnsTrueOnlyOnZeroExit(int exitCode, bool expected)
-    {
-        FakeFileSystem fs = new();
-        FakeProcessRunner runner = new FakeProcessRunner().EnqueueResult(exitCode: exitCode);
-        OrchestratorPipeline pipeline = CreatePipeline(fs, runner);
-
-        bool actual = await pipeline.ProbeQsvVppAsync();
-
-        await Assert.That(actual).IsEqualTo(expected);
-        await Assert.That(runner.Calls[0].Arguments).Contains("vpp_qsv=format=p010le");
-    }
-
-    [Test]
-    public async Task PatchForQsv_WithVppEnabled_UsesDxva2AndVppQsv()
-    {
-        FakeFileSystem fs = new();
-        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D.cmd", """
-            @echo off
-            @echo on
-            "C:\tools\x265_x64.exe" --output "MKV3D_3D.265" "__ENCODE_3D_MOVIE.avs"
-            @echo off
-            """);
-        OrchestratorPipeline pipeline = CreatePipeline(fs);
-
-        pipeline.PatchForQsv(@"P:\Proj\MKV3D", qp: 31, useVpp: true, StereoStyle.HalfTab);
-
-        string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
-        await Assert.That(cmd).Contains("-init_hw_device qsv=hw -filter_hw_device hw");
-        await Assert.That(cmd).Contains("vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv");
-    }
-
-    [Test]
     public async Task PatchForMvHevc_WritesConfigRewritesCmdTagsAndMux()
     {
         FakeFileSystem fs = new();
@@ -612,7 +447,7 @@ public sealed class OrchestratorPipelineTests
               </Tag>
             </Tags>
             """);
-        fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","C:\\Out\\Movie.3d.mvhevc.mkv","--track-name","0:3D Full-T&B (x265)","--stereo-mode","0:3","MKV3D_3D.265","--language","0:eng","audio.ec3","--chapters","chapters.txt"]""");
+        fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","C:\\Out\\Movie.3d.mvhevc.mkv","--track-name","0:3D Full-T&B (x265)","--stereo-mode","0:3","MKV3D_3D.265","--language","0:eng","MKV3D.track_3_eng.sup","--language","0:eng","audio.ec3","--chapters","chapters.txt"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
         pipeline.PatchForMvHevc(@"P:\Proj\MKV3D", crf: 18, StereoStyle.MvHevc);
@@ -624,30 +459,27 @@ public sealed class OrchestratorPipelineTests
         string encodeCmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(encodeCmd).Contains("avs2yuv64.exe\" \"__ENCODE_3D_MOVIE.avs\" -o -");
         await Assert.That(encodeCmd).Contains("x265_mv_x64.exe\" --y4m --multiview-config \"mv_config.cfg\"");
-        await Assert.That(encodeCmd).Contains("--no-weightp").And.Contains("--min-keyint 1").And.Contains("--crf 18");
+        await Assert.That(encodeCmd).Contains("--no-weightp").And.Contains("--min-keyint 1").And.Contains("--psy-rdoq 6.0").And.Contains("--crf 18");
         await Assert.That(encodeCmd).Contains("--csv \"x265_mv.csv\"").And.Contains("--output \"MKV3D_3D.265\"");
 
         string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
-        await Assert.That(tags).Contains("x265_mv_x64.exe (multiview)").And.Contains("--no-weightp").And.Contains("--min-keyint 1");
-
-        string extras = fs.ReadAllText(@"P:\Proj\MKV3D\_MV_EXTRAS_OPTIONS.json");
-        await Assert.That(extras).Contains("MKV3D_3D_extras.mkv").And.Contains("audio.ec3").And.Contains("chapters.txt");
-        await Assert.That(extras).DoesNotContain("MKV3D_3D.265").And.DoesNotContain("--stereo-mode");
+        await Assert.That(tags).Contains("x265_mv_x64.exe (multiview)").And.Contains("--no-weightp").And.Contains("--min-keyint 1").And.Contains("--psy-rdoq 6.0");
 
         string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D.cmd");
-        await Assert.That(muxCmd).Contains("mp4box.exe").And.Contains("MKV3D_3D.265:fps=24000/1001:").And.Contains("MKV3D_3D_mv.mp4");
-        await Assert.That(muxCmd).Contains("mkvmerge.exe\" \"@_MV_EXTRAS_OPTIONS.json\"");
-        await Assert.That(muxCmd).Contains("-map_metadata 1").And.Contains("-map_chapters 1");
-        await Assert.That(muxCmd).Contains("-bsf:v:0 hevc_mp4toannexb").And.Contains("stereo_mode=block_lr");
-        await Assert.That(muxCmd).Contains(@"C:\Out\Movie.3d.mvhevc.mkv");
+        await Assert.That(muxCmd).Contains("mp4box.exe");
+        await Assert.That(muxCmd).Contains("-add \"MKV3D_3D.265:fps=24000/1001:colr=nclx,bt709,bt709,bt709,off\"");
+        await Assert.That(muxCmd).Contains("-add \"audio.ec3:lang=eng\"");
+        await Assert.That(muxCmd).Contains("-chap \"chapters.txt\"");
+        await Assert.That(muxCmd).Contains(@"-new ""C:\Out\Movie.3d.mvhevc.mp4""");
+        await Assert.That(muxCmd).Contains(@"if exist ""MKV3D.track_3_eng.sup"" copy /y ""MKV3D.track_3_eng.sup"" ""C:\Out\Movie.3d.mvhevc.eng.sup""");
+        await Assert.That(muxCmd).DoesNotContain("mkvmerge.exe").And.DoesNotContain("hevc_mp4toannexb");
     }
 
     [Test]
-    public async Task PatchMuxForMvHevc_UsesCustomVideoFileAndDetectedFrameRate()
+    public async Task PatchMuxForMvHevc_UsesCustomVideoFileAndDetectedFrameRate_AndOmitsMissingSubtitles()
     {
         FakeFileSystem fs = new();
         fs.AddFile(@"C:\BD3D\toolset\gpac\mp4box.exe", "");
-        fs.AddFile(@"C:\BD3D\toolset\mkvmerge.exe", "");
         fs.AddFile(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json", """["--output","C:\\Out\\Movie.3d.mvhevc.mkv","--default-duration","0:24p","--stereo-mode","0:3","CUSTOM_3D.265","--language","0:eng","audio.ec3"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
@@ -655,7 +487,8 @@ public sealed class OrchestratorPipelineTests
 
         string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D.cmd");
         await Assert.That(muxCmd).Contains("\"CUSTOM_3D.265:fps=24:colr=nclx,bt709,bt709,bt709,off\"");
-        await Assert.That(muxCmd).Contains("-map_metadata 1").And.Contains("-map_chapters 1");
-        await Assert.That(muxCmd).Contains("\"@_CUSTOM_MV_EXTRAS_OPTIONS.json\"");
+        await Assert.That(muxCmd).Contains("-add \"audio.ec3:lang=eng\"");
+        await Assert.That(muxCmd).Contains(@"-new ""C:\Out\Movie.3d.mvhevc.mp4""");
+        await Assert.That(muxCmd).DoesNotContain("copy /y");
     }
 }

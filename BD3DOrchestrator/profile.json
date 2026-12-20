@@ -7,19 +7,9 @@
   "DefaultStereoStyle": "MvHevc",
   "FullResX264Level": "force 5.0",
   "Hevc": {
-    "Nvenc": {
-      "Qp": 19,
-      "Flags": "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -level 5.1 -tier high -rc vbr -cq {quality} -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qmin 0 -qmax 21 -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709"
-    },
-    "Qsv": {
-      "Qp": 32,
-      "SoftwareFilter": "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\"",
-      "VppFilter": "-init_hw_device qsv=hw -filter_hw_device hw -vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=nv12,hwupload,vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv\"",
-      "Flags": "{filter} -c:v hevc_qsv -low_power 0 -preset veryslow -q:v {quality} -i_qfactor 1 -i_qoffset -2 -b_qfactor 1 -b_qoffset 1 -bf 4 -b_strategy 1 -adaptive_i 1 -adaptive_b 1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709"
-    },
     "MvHevc": {
       "Crf": 18,
-      "Flags": "--profile main --colorprim bt709 --transfer bt709 --colormatrix bt709 --range limited --preset medium --crf {quality} --no-weightp --min-keyint 1 --no-sao --deblock -2:-2 --rdoq-level 2 --psy-rdoq 1.0 --psy-rd 2.0 --aq-mode 1 --aq-strength 0.7 --no-cutree --qcomp 0.7 --repeat-headers --no-open-gop"
+      "Flags": "--profile main --colorprim bt709 --transfer bt709 --colormatrix bt709 --range limited --preset medium --crf {quality} --no-weightp --min-keyint 1 --no-sao --deblock -2:-2 --rdoq-level 2 --psy-rdoq 6.0 --psy-rd 2.0 --aq-mode 1 --aq-strength 0.7 --no-cutree --qcomp 0.7 --repeat-headers --no-open-gop"
     }
   },
   // "half" and "stereomode" are not listed: each job sets them from its 3D Format (preselected by DefaultStereoStyle).

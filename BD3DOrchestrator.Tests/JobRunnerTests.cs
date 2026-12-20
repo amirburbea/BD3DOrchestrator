@@ -217,77 +217,6 @@ public sealed class JobRunnerTests
     }
 
     [Test]
-    public async Task NewJob_HasUseNvencOff()
-    {
-        await Assert.That(new Job().UseNvenc).IsFalse();
-    }
-
-    [Test]
-    [Arguments(false, 19)]
-    [Arguments(true, 18)]
-    public async Task RunAsync_UseNvenc_SetsUseX265InHookAndPatchesEncodeCmd(bool extraQuality, int expectedQp)
-    {
-        using Harness h = new();
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd", "@echo on\r\n\"x265_x64.exe\" --output \"MKV3D_3D.265\" \"__ENCODE_3D_MOVIE.avs\"\r\n@echo off\r\n");
-        Job job = LoadedJob("Up");
-        job.UseNvenc = true;
-        job.UseExtraQuality = extraQuality;
-
-        string hook = await RunAndCaptureHookAsync(h, job);
-
-        await Assert.That(hook).Contains("set ::config(use_x265) \"1\"");
-        await Assert.That(hook).Contains("set ::use_x265 \"1\"");
-        await Assert.That(hook).DoesNotContain("x264crf \"17\"");
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains($"-c:v hevc_nvenc");
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains($"-rc vbr -cq {expectedQp} -b:v 0");
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"nvenc_qp={expectedQp}");
-    }
-
-    [Test]
-    public async Task NewJob_HasUseQsvOff_AndHardwareEncodersAreMutuallyExclusive()
-    {
-        Job job = new();
-        await Assert.That(job.UseQsv).IsFalse();
-
-        job.UseNvenc = true;
-        await Assert.That(job.UseQsv).IsFalse();
-
-        job.UseQsv = true;
-        await Assert.That(job.UseQsv).IsTrue();
-        await Assert.That(job.UseNvenc).IsFalse();
-
-        job.UseNvenc = true;
-        await Assert.That(job.UseNvenc).IsTrue();
-        await Assert.That(job.UseQsv).IsFalse();
-    }
-
-    [Test]
-    [Arguments(false, 32, 0, true)]
-    [Arguments(true, 31, -9, false)]
-    public async Task RunAsync_UseQsv_SetsUseX265InHookAndPatchesEncodeCmd(bool extraQuality, int expectedQp, int vppProbeExitCode, bool expectVpp)
-    {
-        using Harness h = new();
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd", "@echo on\r\n\"x265_x64.exe\" --output \"MKV3D_3D.265\" \"__ENCODE_3D_MOVIE.avs\"\r\n@echo off\r\n");
-        h.ProcessRunner.EnqueueResult(exitCode: vppProbeExitCode);
-        Job job = LoadedJob("Up");
-        job.UseQsv = true;
-        job.UseExtraQuality = extraQuality;
-
-        string hook = await RunAndCaptureHookAsync(h, job);
-
-        await Assert.That(hook).Contains("set ::config(use_x265) \"1\"");
-        await Assert.That(hook).Contains("set ::use_x265 \"1\"");
-        await Assert.That(hook).DoesNotContain("x264crf \"17\"");
-        string cmd = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd");
-        await Assert.That(cmd).Contains("-c:v hevc_qsv");
-        await Assert.That(cmd).Contains($"-q:v {expectedQp}");
-        await Assert.That(cmd.Contains("vpp_qsv")).IsEqualTo(expectVpp);
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"qsv_qp={expectedQp}");
-    }
-
-    [Test]
     public async Task NewJob_HasStealDefaultsOffAndDisabled()
     {
         Job job = new();
@@ -478,31 +407,6 @@ public sealed class JobRunnerTests
         await Assert.That(hook).Contains($"set ::config(stereomode) \"{expectedMode}\"");
         await Assert.That(hook.Contains("set ::config(force_level) \"force 5.0\"")).IsEqualTo(expectFullResLevel);
         await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\encode_profile.txt")).Contains($"stereo_style={style}");
-    }
-
-    [Test]
-    public async Task RunAsync_FullSbsWithNvenc_UsesSbsFileNameAndFullSbsTrackName()
-    {
-        using Harness h = new(profile: new FakeEncodeProfile { OutputNameTemplate = "{title}.3d.{style}.mkv" });
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D_LAUNCHER.cmd");
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd", "@echo on\r\n\"x265_x64.exe\" --output \"MKV3D_3D.265\" \"__ENCODE_3D_MOVIE.avs\"\r\n@echo off\r\n");
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Full-SBS (x265)","MKV3D_3D.265"]""");
-        h.Fs.AddFile(@"P:\Proj\Up\MKV3D\__POSTPROCESS_3D.cmd", "start \"\" .\r\npause\r\n");
-        Job job = LoadedJob("Up");
-        job.StereoStyle = StereoStyle.FullSbs;
-        job.UseNvenc = true;
-
-        string hook = await RunAndCaptureHookAsync(h, job);
-
-        await Assert.That(hook).DoesNotContain("force_level");
-        await Assert.That(h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__ENCODE_3D.cmd")).Contains("-level 5.1 -tier high");
-        string mux = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__MUX_3D_OPTIONS.json");
-        await Assert.That(mux).Contains("Up.3d.sbs.mkv");
-        await Assert.That(mux).Contains("0:3D Full-SBS (HEVC 10-bit NVENC CQ 19)");
-        string postProcess = h.Fs.ReadAllText(@"P:\Proj\Up\MKV3D\__POSTPROCESS_3D.cmd");
-        await Assert.That(postProcess).Contains("""
-            "mkvpropedit.exe" "Up.3d.sbs.mkv" --edit track:v1 --delete display-width --delete display-height
-            """);
     }
 
     [Test]

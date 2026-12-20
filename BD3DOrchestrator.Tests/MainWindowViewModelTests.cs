@@ -52,147 +52,25 @@ public sealed class MainWindowViewModelTests
     }
 
     [Test]
-    public async Task JobEditorViewModel_NoCapabilitiesByDefault_DisablesHardwareRow()
+    public async Task JobEditorViewModel_MvHevc_ShowsMvHevcExtraQualityLabel()
     {
         JobEditorViewModel vm = CreateJobEditor();
-
-        await Assert.That(vm.Capabilities).IsEqualTo(HardwareCapabilities.None);
-        await Assert.That(vm.IsHardwareEncodingAvailable).IsFalse();
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.AvailableHardwareEncoders.Count).IsEqualTo(0);
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-    }
-
-    [Test]
-    public async Task JobEditorViewModel_NvencOnly_PreselectsNvencButDefaultsOff()
-    {
-        JobEditorViewModel vm = CreateJobEditor();
-        vm.Capabilities = HardwareCapabilities.Nvenc;
-
-        await Assert.That(vm.IsHardwareEncodingAvailable).IsTrue();
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.SelectedHardwareEncoder).IsEqualTo(HardwareEncoder.Nvenc);
-        await Assert.That(vm.AvailableHardwareEncoders).Contains(HardwareEncoder.Nvenc);
-        await Assert.That(vm.AvailableHardwareEncoders).DoesNotContain(HardwareEncoder.Qsv);
-        await Assert.That(vm.HardwareQualitySummary).Contains("CQ 19");
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-
-        vm.UseHardwareHevc = true;
-        await Assert.That(vm.Job.UseNvenc).IsTrue();
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-
-        vm.Job.MovieTitle = "Old";
-        vm.ResetJob();
-        await Assert.That(vm.Job.MovieTitle).IsEqualTo(string.Empty);
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-    }
-
-    [Test]
-    public async Task JobEditorViewModel_QsvWithVpp_PreselectsQsvVppAndUpdatesExtraQualityLabel()
-    {
-        JobEditorViewModel vm = CreateJobEditor();
-        vm.Capabilities = HardwareCapabilities.Qsv | HardwareCapabilities.VppQsv;
-
-        await Assert.That(vm.IsHardwareEncodingAvailable).IsTrue();
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.SelectedHardwareEncoder).IsEqualTo(HardwareEncoder.QsvVpp);
-        await Assert.That(vm.AvailableHardwareEncoders).Contains(HardwareEncoder.QsvVpp);
-        await Assert.That(vm.AvailableHardwareEncoders).Contains(HardwareEncoder.Qsv);
-        await Assert.That(vm.AvailableHardwareEncoders).DoesNotContain(HardwareEncoder.Nvenc);
-        await Assert.That(vm.HardwareQualitySummary).Contains("CQP 32");
-        await Assert.That(vm.ExtraQualityLabel).Contains("CRF 17 instead of 18");
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-        await Assert.That(vm.Job.UseQsvVpp).IsFalse();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-
-        vm.UseHardwareHevc = true;
-        await Assert.That(vm.ExtraQualityLabel).Contains("CQP 31 instead of 32");
-        await Assert.That(vm.Job.UseQsv).IsTrue();
-        await Assert.That(vm.Job.UseQsvVpp).IsTrue();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-
-        vm.SelectedHardwareEncoder = HardwareEncoder.Qsv;
-        await Assert.That(vm.Job.UseQsv).IsTrue();
-        await Assert.That(vm.Job.UseQsvVpp).IsFalse();
-
-        vm.UseHardwareHevc = false;
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-        await Assert.That(vm.Job.UseQsvVpp).IsFalse();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-        await Assert.That(vm.ExtraQualityLabel).Contains("CRF 17 instead of 18");
-    }
-
-    [Test]
-    public async Task JobEditorViewModel_AllCapabilities_PrefersNvencAndSwitchesViaDropdown()
-    {
-        JobEditorViewModel vm = CreateJobEditor();
-        vm.Capabilities = HardwareCapabilities.Nvenc | HardwareCapabilities.Qsv | HardwareCapabilities.VppQsv;
-
-        await Assert.That(vm.AvailableHardwareEncoders.Count).IsEqualTo(3);
-        await Assert.That(vm.SelectedHardwareEncoder).IsEqualTo(HardwareEncoder.Nvenc);
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-        await Assert.That(vm.Job.UseQsvVpp).IsFalse();
-
-        vm.UseHardwareHevc = true;
-        await Assert.That(vm.ExtraQualityLabel).Contains("CQ 18 instead of 19");
-        await Assert.That(vm.Job.UseNvenc).IsTrue();
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-        await Assert.That(vm.Job.UseQsvVpp).IsFalse();
-
-        vm.SelectedHardwareEncoder = HardwareEncoder.QsvVpp;
-        await Assert.That(vm.Job.UseQsv).IsTrue();
-        await Assert.That(vm.Job.UseQsvVpp).IsTrue();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-        await Assert.That(vm.HardwareQualitySummary).Contains("CQP 32");
-        await Assert.That(vm.ExtraQualityLabel).Contains("CQP 31 instead of 32");
-
-        vm.ResetJob();
-        await Assert.That(vm.SelectedHardwareEncoder).IsEqualTo(HardwareEncoder.Nvenc);
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-        await Assert.That(vm.Job.UseQsvVpp).IsFalse();
-    }
-
-    [Test]
-    public async Task JobEditorViewModel_ReadsPreProbedRunnerCapabilitiesInConstructor()
-    {
-        FakeJobRunner runner = new() { Capabilities = HardwareCapabilities.Qsv | HardwareCapabilities.VppQsv };
-        JobEditorViewModel vm = new(new FakeEncodeProfile(), runner, new FakeMessageLogger());
-
-        await Assert.That(vm.IsHardwareEncodingAvailable).IsTrue();
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.SelectedHardwareEncoder).IsEqualTo(HardwareEncoder.QsvVpp);
-        await Assert.That(vm.Job.UseQsv).IsFalse();
-        await Assert.That(vm.Job.UseQsvVpp).IsFalse();
-    }
-
-    [Test]
-    public async Task JobEditorViewModel_MvHevc_DisablesAndClearsHardwareEncoding()
-    {
-        JobEditorViewModel vm = CreateJobEditor();
-        vm.Capabilities = HardwareCapabilities.Nvenc;
-        vm.UseHardwareHevc = true;
-
-        await Assert.That(vm.IsHardwareEncodingAvailable).IsTrue();
-        await Assert.That(vm.Job.UseNvenc).IsTrue();
-
         vm.Job.StereoStyle = StereoStyle.MvHevc;
 
-        await Assert.That(vm.IsHardwareEncodingAvailable).IsFalse();
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
-        await Assert.That(vm.Job.UseNvenc).IsFalse();
-        await Assert.That(vm.Job.UseQsv).IsFalse();
+        await Assert.That(vm.IsExtraQualityAvailable).IsTrue();
         await Assert.That(vm.ExtraQualityLabel).Contains("CRF 17 instead of 18");
+    }
 
+    [Test]
+    public async Task JobEditorViewModel_ResetJob_RestoresProfileDefaultStereoStyle()
+    {
+        JobEditorViewModel vm = CreateJobEditor();
+        vm.Job.MovieTitle = "Old";
         vm.Job.StereoStyle = StereoStyle.HalfTab;
 
-        await Assert.That(vm.IsHardwareEncodingAvailable).IsTrue();
-        await Assert.That(vm.UseHardwareHevc).IsFalse();
+        vm.ResetJob();
+
+        await Assert.That(vm.Job.MovieTitle).IsEqualTo(string.Empty);
+        await Assert.That(vm.Job.StereoStyle).IsEqualTo(new FakeEncodeProfile().DefaultStereoStyle);
     }
 }
