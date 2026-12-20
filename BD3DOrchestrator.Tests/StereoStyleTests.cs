@@ -14,6 +14,7 @@ public sealed class StereoStyleTests
     [Arguments(StereoStyle.FullTab, "Full-TAB")]
     [Arguments(StereoStyle.HalfSbs, "Half-SBS")]
     [Arguments(StereoStyle.FullSbs, "Full-SBS")]
+    [Arguments(StereoStyle.MvHevc, "MV-HEVC")]
     public async Task LabelConverter_FormatsEnumNames(StereoStyle style, string expectedLabel)
     {
         StereoStyleLabelConverter converter = new();
@@ -52,10 +53,22 @@ public sealed class StereoStyleTests
     }
 
     [Test]
+    public async Task EncodeProfile_DefaultStereoStyle_DefaultsToMvHevcWhenOmitted()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\app\profile.json", """{ "Settings": {} }""");
+        AppSettings settings = new() { ProfilePath = @"C:\app\profile.json" };
+
+        EncodeProfile profile = new(settings, fs);
+
+        await Assert.That(profile.DefaultStereoStyle).IsEqualTo(StereoStyle.MvHevc);
+    }
+
+    [Test]
     public async Task EncodeProfile_AppSettingsDefaultStereoStyle_OverridesProfileDefault()
     {
         FakeFileSystem fs = new();
-        fs.AddFile(@"C:\app\profile.json", """{ "DefaultStereoStyle": "HalfTab", "Settings": {} }""");
+        fs.AddFile(@"C:\app\profile.json", """{ "DefaultStereoStyle": "MvHevc", "Settings": {} }""");
         AppSettings settings = new()
         {
             ProfilePath = @"C:\app\profile.json",
@@ -100,5 +113,42 @@ public sealed class StereoStyleTests
     {
         await Assert.That(new NvencProfile(Qp: baseValue).ExtraQualityQp).IsEqualTo(expected);
         await Assert.That(new QsvProfile(Qp: baseValue).ExtraQualityQp).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task MvHevc_StereoStylePropertiesAndProfileParsing()
+    {
+        await Assert.That(StereoStyle.MvHevc.IsFull).IsTrue();
+        await Assert.That(StereoStyle.MvHevc.IsMvHevc).IsTrue();
+        await Assert.That(StereoStyle.MvHevc.IsSbs).IsFalse();
+        await Assert.That(StereoStyle.MvHevc.Bd3dHalfValue).IsEqualTo(0);
+        await Assert.That(StereoStyle.MvHevc.Bd3dStereoModeValue).IsEqualTo(0);
+        await Assert.That(StereoStyle.MvHevc.FileTag).IsEqualTo("mvhevc");
+        await Assert.That(StereoStyle.MvHevc.TrackPrefix).IsEqualTo("3D MV-HEVC");
+
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\app\profile.json", """
+            {
+              "Hevc": {
+                "MvHevc": { "Crf": 18, "Flags": "--preset medium --crf {quality} --no-weightp --min-keyint 1" }
+              }
+            }
+            """);
+        EncodeProfile profile = new(new() { ProfilePath = @"C:\app\profile.json" }, fs);
+        await Assert.That(profile.Hevc.MvHevc.Crf).IsEqualTo(18);
+        await Assert.That(profile.Hevc.MvHevc.ExtraQualityCrf).IsEqualTo(17);
+        await Assert.That(profile.Hevc.MvHevc.Flags).Contains("--no-weightp").And.Contains("--min-keyint 1");
+    }
+
+    [Test]
+    public async Task EncodeProfile_MvHevcMissingPlaceholder_Throws()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\app\profile.json", """{ "Hevc": { "MvHevc": { "Flags": "--preset medium" } } }""");
+        AppSettings settings = new() { ProfilePath = @"C:\app\profile.json" };
+
+        await Assert.That(() => new EncodeProfile(settings, fs))
+            .Throws<System.IO.InvalidDataException>()
+            .WithMessageContaining("Hevc.MvHevc.Flags must contain {quality}");
     }
 }

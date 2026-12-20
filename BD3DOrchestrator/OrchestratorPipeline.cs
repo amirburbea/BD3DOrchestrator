@@ -242,7 +242,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                 continue;
             }
             string script = "@echo off\r\nREM Neutralized Explorer popup and pause\r\n";
-            if (stereoStyle.IsFull && this.TryGetMuxOutputPathForPostProcess(projectMkv3dDir, name) is { } outputMkv)
+            if (stereoStyle.IsFull && !stereoStyle.IsMvHevc && this.TryGetMuxOutputPathForPostProcess(projectMkv3dDir, name) is { } outputMkv)
             {
                 string mkvpropeditExe = this.ResolveToolsetExecutable("mkvpropedit.exe");
                 script += $"\"{EscapeBatchArg(mkvpropeditExe)}\" \"{EscapeBatchArg(outputMkv)}\" --edit track:v1 --delete display-width --delete display-height\r\n";
@@ -467,13 +467,9 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// </summary>
     public void PatchForNvenc(string projectMkv3dDir, int qp, StereoStyle stereoStyle)
     {
-        int qpI = Math.Max(1, qp - 2);
-        int qpB = qp + 1;
         string nvencFlags = profile.Hevc.Nvenc.Flags
-            .Replace("{qp_i}", qpI.ToString(CultureInfo.InvariantCulture))
-            .Replace("{quality}", qp.ToString(CultureInfo.InvariantCulture))
-            .Replace("{qp_b}", qpB.ToString(CultureInfo.InvariantCulture));
-        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQP {qp})", $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit NVENC CQP {qp})");
+            .Replace("{quality}", qp.ToString(CultureInfo.InvariantCulture));
+        this.PatchForHardwareHevc(projectMkv3dDir, "hevc_nvenc", nvencFlags, "[NVENC]", $"10-bit hevc_nvenc (CQ {qp})", $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit NVENC CQ {qp})");
     }
 
     /// <summary>
@@ -489,6 +485,182 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             .Replace("{quality}", qp.ToString(CultureInfo.InvariantCulture));
         string summary = useVpp ? $"10-bit hevc_qsv (CQP {qp}, vpp_qsv)" : $"10-bit hevc_qsv (CQP {qp})";
         this.PatchForHardwareHevc(projectMkv3dDir, "hevc_qsv", qsvFlags, "[QSV]", summary, $"0:{stereoStyle.TrackPrefix} (HEVC 10-bit QSV CQP {qp})");
+    }
+
+    /// <summary>
+    /// Rewrites a BD3D2MK3D project generated with <c>use_x265=1</c> and Full-TAB AVS to encode 8-bit MV-HEVC via
+    /// <c>avs2yuv64.exe | x265_mv_x64.exe</c> (preserving BD3D2MK3D's exact <c>SelectEven</c>/<c>SelectOdd</c> eye order),
+    /// and updates <c>__TAGS_3D.xml</c> + the video track name in <c>__MUX_3D_OPTIONS.json</c>.
+    /// </summary>
+    public void PatchForMvHevc(string projectMkv3dDir, int crf, StereoStyle stereoStyle)
+    {
+        string mvConfigPath = Path.Combine(projectMkv3dDir, "mv_config.cfg");
+        fileSystem.WriteAllText(mvConfigPath, "--num-views 2\r\n--format 2\r\n--input -\r\n");
+
+        string avs2yuvExe = this.ResolveToolsetExecutable("avs2yuv64.exe");
+        string x265MvExe = this.ResolveToolsetExecutable("x265_mv_x64.exe");
+        string pluginsDir = Path.Combine(settings.ToolsetDirectory, "plugins64bit");
+        string flags = profile.Hevc.MvHevc.Flags
+            .Replace("{quality}", crf.ToString(CultureInfo.InvariantCulture));
+        string encodeBlock =
+            $"set \"PATH={EscapeBatchArg(settings.ToolsetDirectory)};{EscapeBatchArg(pluginsDir)};%PATH%\"\r\n" +
+            $"\"{EscapeBatchArg(avs2yuvExe)}\" \"__ENCODE_3D_MOVIE.avs\" -o - | \"{EscapeBatchArg(x265MvExe)}\" --y4m --multiview-config \"mv_config.cfg\" {flags} --csv \"x265_mv.csv\" --output \"MKV3D_3D.265\"";
+        string trackName = $"0:{stereoStyle.TrackPrefix} (HEVC 8-bit x265 CRF {crf})";
+
+        string encodeCmdPath = Path.Combine(projectMkv3dDir, "__ENCODE_3D.cmd");
+        if (fileSystem.FileExists(encodeCmdPath))
+        {
+            string cmd = fileSystem.ReadAllText(encodeCmdPath);
+            string patchedCmd = EncodeCmdBlockRegex().Replace(cmd, $"$1{encodeBlock}$2", 1);
+            if (!ReferenceEquals(cmd, patchedCmd) && patchedCmd != cmd)
+            {
+                fileSystem.WriteAllText(encodeCmdPath, patchedCmd);
+                logger.Log($"[MV-HEVC] Rewrote __ENCODE_3D.cmd for 8-bit x265 multiview (CRF {crf}, --no-weightp, --min-keyint 1).");
+            }
+            else
+            {
+                logger.Log("[MV-HEVC] Warning: Could not locate encoder block in __ENCODE_3D.cmd.");
+            }
+        }
+        foreach (string tagsName in _tags3DFiles)
+        {
+            string tagsPath = Path.Combine(projectMkv3dDir, tagsName);
+            if (!fileSystem.FileExists(tagsPath))
+            {
+                continue;
+            }
+            string xml = fileSystem.ReadAllText(tagsPath);
+            string escapedFlags = System.Security.SecurityElement.Escape(flags) ?? flags;
+            string patchedXml = EncoderTagRegex().Replace(xml, "$1x265_mv_x64.exe (multiview)$2", 1);
+            patchedXml = EncoderSettingsTagRegex().Replace(patchedXml, $"$1{escapedFlags}$2", 1);
+            if (patchedXml != xml)
+            {
+                fileSystem.WriteAllText(tagsPath, patchedXml);
+            }
+        }
+        this.UpdateVideoTrackName(projectMkv3dDir, "[MV-HEVC]", trackName);
+    }
+
+    /// <summary>
+    /// Rewrites <c>__MUX_3D.cmd</c> to wrap the raw MV-HEVC stream via <c>MP4Box</c> (preserving <c>hvcC</c>+<c>lhvC</c>),
+    /// mux audio/subtitles/chapters with <c>mkvmerge</c> (without video, since <c>mkvmerge</c> strips View 1),
+    /// and combine both into the final <c>.mkv</c> via <c>ffmpeg -bsf:v:0 hevc_mp4toannexb -metadata:s:v:0 stereo_mode=block_lr</c>.
+    /// Call after <see cref="UpdateMuxJson"/> so all final audio/subtitle/stolen/SRT options are included.
+    /// </summary>
+    public void PatchMuxForMvHevc(string projectMkv3dDir, int crf)
+    {
+        string mp4boxExe = Path.Combine(settings.ToolsetDirectory, "gpac", "mp4box.exe");
+        if (!fileSystem.FileExists(mp4boxExe))
+        {
+            mp4boxExe = "mp4box.exe";
+        }
+        string mkvmergeExe = this.ResolveToolsetExecutable("mkvmerge.exe");
+
+        foreach (string muxJsonName in _mux3DOptionsFiles)
+        {
+            string jsonPath = Path.Combine(projectMkv3dDir, muxJsonName);
+            if (!fileSystem.FileExists(jsonPath))
+            {
+                continue;
+            }
+            string? outputMkv = null;
+            string videoFile = "MKV3D_3D.265";
+            string mp4boxFps = "24000/1001";
+            List<string> extrasArgs = [];
+            try
+            {
+                JsonDocumentOptions options = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+                List<string> args = [];
+                using (JsonDocument doc = JsonDocument.Parse(fileSystem.ReadAllText(jsonPath), options))
+                {
+                    args.AddRange(doc.RootElement.EnumerateArray().Select(element => element.GetString() ?? ""));
+                }
+                int videoIdx = args.FindIndex(a => a.EndsWith(".265", StringComparison.OrdinalIgnoreCase));
+                if (videoIdx >= 0)
+                {
+                    videoFile = args[videoIdx];
+                }
+                int skipStart = videoIdx;
+                if (videoIdx >= 2)
+                {
+                    for (int i = videoIdx - 2; i >= 0; i -= 2)
+                    {
+                        if (!_trackOptionSwitches.Contains(args[i]))
+                        {
+                            break;
+                        }
+                        if (args[i].Equals("--default-duration", StringComparison.OrdinalIgnoreCase)
+                            && ParseMp4BoxFps(args[i + 1]) is { } parsedFps)
+                        {
+                            mp4boxFps = parsedFps;
+                        }
+                        skipStart = i;
+                    }
+                }
+                for (int i = 0; i < args.Count; i++)
+                {
+                    if (videoIdx >= 0 && i >= skipStart && i <= videoIdx)
+                    {
+                        continue;
+                    }
+                    if (i + 1 < args.Count && (args[i] is "--output" or "-o"))
+                    {
+                        outputMkv = args[i + 1];
+                        extrasArgs.Add(args[i]);
+                        extrasArgs.Add("MKV3D_3D_extras.mkv");
+                        i++;
+                        continue;
+                    }
+                    extrasArgs.Add(args[i]);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.Log($"[MV-HEVC] Warning: Could not build extras mux options from {muxJsonName}: {ex.Message}");
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(outputMkv))
+            {
+                continue;
+            }
+            string extrasJsonName = muxJsonName.StartsWith("_CUSTOM", StringComparison.OrdinalIgnoreCase)
+                ? "_CUSTOM_MV_EXTRAS_OPTIONS.json"
+                : "_MV_EXTRAS_OPTIONS.json";
+            string muxCmdName = muxJsonName.StartsWith("_CUSTOM", StringComparison.OrdinalIgnoreCase)
+                ? "_CUSTOM_MUX_3D.cmd"
+                : "__MUX_3D.cmd";
+            fileSystem.WriteAllText(Path.Combine(projectMkv3dDir, extrasJsonName), JsonSerializer.Serialize(extrasArgs, _writeOptions));
+
+            string script =
+                "@echo off\r\n" +
+                $"\"{EscapeBatchArg(mp4boxExe)}\" -add \"{EscapeBatchArg(videoFile)}:fps={mp4boxFps}:colr=nclx,bt709,bt709,bt709,off\" -new \"MKV3D_3D_mv.mp4\"\r\n" +
+                "if errorlevel 1 exit /B %ERRORLEVEL%\r\n" +
+                $"\"{EscapeBatchArg(mkvmergeExe)}\" \"@{extrasJsonName}\"\r\n" +
+                "if errorlevel 2 exit /B %ERRORLEVEL%\r\n" +
+                $"\"{EscapeBatchArg(settings.FfmpegExecutable)}\" -y -i \"MKV3D_3D_mv.mp4\" -i \"MKV3D_3D_extras.mkv\" -map 0:v:0 -map 1 -map_metadata 1 -map_chapters 1 -c copy -bsf:v:0 hevc_mp4toannexb -metadata:s:v:0 stereo_mode=block_lr -metadata:s:v:0 \"title=3D MV-HEVC (HEVC 8-bit x265 CRF {crf})\" \"{EscapeBatchArg(outputMkv)}\"\r\n" +
+                "if errorlevel 1 exit /B %ERRORLEVEL%\r\n" +
+                "del /f /q \"MKV3D_3D_mv.mp4\" \"MKV3D_3D_extras.mkv\" 2>nul\r\n" +
+                "exit /B 0\r\n";
+            fileSystem.WriteAllText(Path.Combine(projectMkv3dDir, muxCmdName), script);
+            logger.Log($"[MV-HEVC] Rewrote {muxCmdName} for MP4Box + mkvmerge extras + ffmpeg block_lr MKV mux.");
+        }
+    }
+
+    private static string? ParseMp4BoxFps(string defaultDurationArg)
+    {
+        int colon = defaultDurationArg.IndexOf(':');
+        string value = colon >= 0 ? defaultDurationArg[(colon + 1)..] : defaultDurationArg;
+        value = value.Trim();
+        if (value.EndsWith("fps", StringComparison.OrdinalIgnoreCase))
+        {
+            value = value[..^3];
+        }
+        else if (value.EndsWith('p') || value.EndsWith('i'))
+        {
+            value = value[..^1];
+        }
+        value = value.Trim();
+        return value.Length > 0 ? value : null;
     }
 
     private void PatchForHardwareHevc(string projectMkv3dDir, string encoderName, string encoderFlags, string logTag, string logSummary, string trackName)
@@ -525,6 +697,11 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                 fileSystem.WriteAllText(tagsPath, patchedXml);
             }
         }
+        this.UpdateVideoTrackName(projectMkv3dDir, logTag, trackName);
+    }
+
+    private void UpdateVideoTrackName(string projectMkv3dDir, string logTag, string trackName)
+    {
         foreach (string muxName in _mux3DOptionsFiles)
         {
             string jsonPath = Path.Combine(projectMkv3dDir, muxName);

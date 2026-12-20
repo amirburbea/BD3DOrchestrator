@@ -15,6 +15,10 @@ public sealed class StereoStyleLabelConverter : IValueConverter
 
     public static string Format(StereoStyle style)
     {
+        if (style is StereoStyle.MvHevc)
+        {
+            return "MV-HEVC";
+        }
         string name = Enum.GetName(style) ?? style.ToString();
         int index = name.AsSpan().IndexOfAny(_formatChars);
         if (index < 0)

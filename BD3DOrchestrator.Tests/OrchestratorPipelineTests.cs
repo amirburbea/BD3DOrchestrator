@@ -454,14 +454,12 @@ public sealed class OrchestratorPipelineTests
         fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","out.mkv","--track-name","0:3D Half-T&B (x265)","--stereo-mode","0:3","--language","0:eng","--default-duration","0:24000/1001p","MKV3D_3D.265"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        pipeline.PatchForNvenc(@"P:\Proj\MKV3D", qp: 20, StereoStyle.HalfTab);
+        pipeline.PatchForNvenc(@"P:\Proj\MKV3D", qp: 19, StereoStyle.HalfTab);
 
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains(@"""C:\tools\ffmpeg.exe"" -y -i ""__ENCODE_3D_MOVIE.avs"" -vf ""setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le"" -c:v hevc_nvenc");
         await Assert.That(cmd).Contains("-level 5.1 -tier high");
-        await Assert.That(cmd).Contains("-rc constqp -init_qpI 18 -init_qpP 20 -init_qpB 21");
-        await Assert.That(cmd).DoesNotContain("-spatial-aq");
-        await Assert.That(cmd).DoesNotContain("-temporal-aq");
+        await Assert.That(cmd).Contains("-rc vbr -cq 19 -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qmin 0 -qmax 21");
         await Assert.That(cmd).Contains("-qp_cb_offset -2 -qp_cr_offset -2");
         await Assert.That(cmd).Contains("-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709");
         await Assert.That(cmd).Contains(@"-f hevc ""MKV3D_3D.265""");
@@ -474,7 +472,7 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(tags).DoesNotContain("--crf 18");
 
         string mux = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json");
-        await Assert.That(mux).Contains("0:3D Half-T&B (HEVC 10-bit NVENC CQP 20)");
+        await Assert.That(mux).Contains("0:3D Half-T&B (HEVC 10-bit NVENC CQ 19)");
     }
 
     [Test]
@@ -590,5 +588,74 @@ public sealed class OrchestratorPipelineTests
         string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
         await Assert.That(cmd).Contains("-init_hw_device qsv=hw -filter_hw_device hw");
         await Assert.That(cmd).Contains("vpp_qsv=format=p010le:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv");
+    }
+
+    [Test]
+    public async Task PatchForMvHevc_WritesConfigRewritesCmdTagsAndMux()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\BD3D\toolset\avs2yuv64.exe", "");
+        fs.AddFile(@"C:\BD3D\toolset\x265_mv_x64.exe", "");
+        fs.AddFile(@"C:\BD3D\toolset\gpac\mp4box.exe", "");
+        fs.AddFile(@"C:\BD3D\toolset\mkvmerge.exe", "");
+        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D.cmd", """
+            @echo off
+            @echo on
+            "C:\tools\x265_x64.exe" --output "MKV3D_3D.265" "__ENCODE_3D_MOVIE.avs"
+            @echo off
+            """);
+        fs.AddFile(@"P:\Proj\MKV3D\__TAGS_3D.xml", """
+            <Tags>
+              <Tag>
+                <Simple><Name>ENCODER</Name><String>x265_x64.exe</String></Simple>
+                <Simple><Name>ENCODER_SETTINGS</Name><String>--crf 18</String></Simple>
+              </Tag>
+            </Tags>
+            """);
+        fs.AddFile(@"P:\Proj\MKV3D\__MUX_3D_OPTIONS.json", """["--output","C:\\Out\\Movie.3d.mvhevc.mkv","--track-name","0:3D Full-T&B (x265)","--stereo-mode","0:3","MKV3D_3D.265","--language","0:eng","audio.ec3","--chapters","chapters.txt"]""");
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        pipeline.PatchForMvHevc(@"P:\Proj\MKV3D", crf: 18, StereoStyle.MvHevc);
+        pipeline.PatchMuxForMvHevc(@"P:\Proj\MKV3D", crf: 18);
+
+        string mvCfg = fs.ReadAllText(@"P:\Proj\MKV3D\mv_config.cfg");
+        await Assert.That(mvCfg).Contains("--num-views 2").And.Contains("--format 2").And.Contains("--input -");
+
+        string encodeCmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
+        await Assert.That(encodeCmd).Contains("avs2yuv64.exe\" \"__ENCODE_3D_MOVIE.avs\" -o -");
+        await Assert.That(encodeCmd).Contains("x265_mv_x64.exe\" --y4m --multiview-config \"mv_config.cfg\"");
+        await Assert.That(encodeCmd).Contains("--no-weightp").And.Contains("--min-keyint 1").And.Contains("--crf 18");
+        await Assert.That(encodeCmd).Contains("--csv \"x265_mv.csv\"").And.Contains("--output \"MKV3D_3D.265\"");
+
+        string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
+        await Assert.That(tags).Contains("x265_mv_x64.exe (multiview)").And.Contains("--no-weightp").And.Contains("--min-keyint 1");
+
+        string extras = fs.ReadAllText(@"P:\Proj\MKV3D\_MV_EXTRAS_OPTIONS.json");
+        await Assert.That(extras).Contains("MKV3D_3D_extras.mkv").And.Contains("audio.ec3").And.Contains("chapters.txt");
+        await Assert.That(extras).DoesNotContain("MKV3D_3D.265").And.DoesNotContain("--stereo-mode");
+
+        string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D.cmd");
+        await Assert.That(muxCmd).Contains("mp4box.exe").And.Contains("MKV3D_3D.265:fps=24000/1001:").And.Contains("MKV3D_3D_mv.mp4");
+        await Assert.That(muxCmd).Contains("mkvmerge.exe\" \"@_MV_EXTRAS_OPTIONS.json\"");
+        await Assert.That(muxCmd).Contains("-map_metadata 1").And.Contains("-map_chapters 1");
+        await Assert.That(muxCmd).Contains("-bsf:v:0 hevc_mp4toannexb").And.Contains("stereo_mode=block_lr");
+        await Assert.That(muxCmd).Contains(@"C:\Out\Movie.3d.mvhevc.mkv");
+    }
+
+    [Test]
+    public async Task PatchMuxForMvHevc_UsesCustomVideoFileAndDetectedFrameRate()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\BD3D\toolset\gpac\mp4box.exe", "");
+        fs.AddFile(@"C:\BD3D\toolset\mkvmerge.exe", "");
+        fs.AddFile(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json", """["--output","C:\\Out\\Movie.3d.mvhevc.mkv","--default-duration","0:24p","--stereo-mode","0:3","CUSTOM_3D.265","--language","0:eng","audio.ec3"]""");
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        pipeline.PatchMuxForMvHevc(@"P:\Proj\MKV3D", crf: 18);
+
+        string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D.cmd");
+        await Assert.That(muxCmd).Contains("\"CUSTOM_3D.265:fps=24:colr=nclx,bt709,bt709,bt709,off\"");
+        await Assert.That(muxCmd).Contains("-map_metadata 1").And.Contains("-map_chapters 1");
+        await Assert.That(muxCmd).Contains("\"@_CUSTOM_MV_EXTRAS_OPTIONS.json\"");
     }
 }

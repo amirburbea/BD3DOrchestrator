@@ -8,7 +8,18 @@
  
  # Switch between BD and MKV 3D input
  set ::bdmode true
-@@ -9333,7 +9334,7 @@
+@@ -310,9 +311,7 @@ proc OpenMKV {mkvfile} {
+ 		}
+ 	} else {
+ 		puts stderr "Cannot determine the version of MakeMKV used to create the 3D MKV file."
+-		if {$app != ""} {
+-			set makemkvver "0.0.0"
+-		}
++		set makemkvver "0.0.0"
+ 	}
+ 
+ 	set exe [GetAppPath mkvmerge.exe true]
+@@ -9333,7 +9332,7 @@ proc C3dmvcAnalysePlane {{parent .c3dmvc}} {
  		bell
  		return 0
  	}
@@ -17,7 +28,7 @@
  	set data [read $fh]
  	close $fh
  	if {[string range $data 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
-@@ -9699,7 +9700,7 @@
+@@ -9699,7 +9698,7 @@ proc Verify3DPlanesCompatibilityMain {} {
  		Progress $planenum $numplanes
  		set fh [open [file join $indir $planefile] r]
  		if {$fh != ""} {
@@ -26,7 +37,7 @@
  			set plane [read $fh]
  			close $fh
  			if {[string range $plane 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
-@@ -12715,7 +12716,7 @@
+@@ -12715,7 +12714,7 @@ proc AddDepthTagsToXML {inxml in3dp {framerate 24.0} {searchalt3dp false}} {
  	if {$fh == ""} {
  		return [list -1 0 "Can't open \"[file tail $in3dp]\" for read!"]
  	}
@@ -35,7 +46,7 @@
  	set plane [read $fh]
  	close $fh
  	if {[string range $plane 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
-@@ -12734,7 +12735,7 @@
+@@ -12734,7 +12733,7 @@ proc AddDepthTagsToXML {inxml in3dp {framerate 24.0} {searchalt3dp false}} {
  			if {[string tolower $planefile] == [string tolower [file tail $in3dp]]} continue
  			set fh [open [file join [file dirname $in3dp] $planefile] r]
  			if {$fh != ""} {
@@ -44,7 +55,7 @@
  				set p [read $fh]
  				close $fh
  				if {[string range $p 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
-@@ -12953,7 +12954,7 @@
+@@ -12953,7 +12952,7 @@ proc Debug3dp {{in3dp ""}} {
  		ToLog "Can't open \"$in3dp\" for read!" 1
  		return ""
  	}
@@ -53,7 +64,7 @@
  	set plane [read $fh]
  	close $fh
  	if {[string range $plane 0 7] == "\x89\x4f\x46\x53\x0d\x0a\x1a\x0a"} {
-@@ -13565,6 +13566,43 @@
+@@ -13565,6 +13564,43 @@ proc Tc2frame {timecode {framerate 23.976}} {
  	return [expr round ($secs * $framerate) + $ff]
  }
  proc ConvertXMLto3D_IM {inxml outxml sbs leftfirst addDepth filter {onlyforced false}} {
@@ -97,7 +108,7 @@
  	set outdir [file dirname $outxml]
  	if {! [file isdirectory $outdir]} {
  		catch {file mkdir $outdir}
-@@ -18792,7 +18830,7 @@
+@@ -18792,7 +18828,7 @@ namespace eval ::tmp {} {
  	.mainmenu.file add command -label "Open Blu-ray 3D" -command SelectBD
  	.mainmenu.file add command -label "Open MakeMKV's 3D MKV" -command SelectMKV
  	.mainmenu.file add separator
@@ -106,7 +117,7 @@
  		.mainmenu.file add command -label "Mount disc image" -command MountISOImage
  	}
  	.mainmenu.file add command -label "Explore 2D content of 3DBD" -command {Explore2DContent}
-@@ -19738,16 +19776,18 @@
+@@ -19738,16 +19774,18 @@ namespace eval ::tmp {} {
  	if {$::config(showConsole)} {
  		console show
  		focus -force .

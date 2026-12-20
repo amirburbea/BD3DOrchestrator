@@ -114,19 +114,25 @@ public sealed class JobRunner(
         // Snapshot: later edits to the job (or a new job replacing it) can't change a run in progress.
         string titleToUse = job.EffectiveTitle;
         StereoStyle stereoStyle = job.StereoStyle;
+        bool isMvHevc = stereoStyle.IsMvHevc;
         bool applyAvsTweak = job.ApplyAvsTweak;
-        bool useNvenc = job.UseNvenc;
-        bool useQsv = !useNvenc && job.UseQsv;
+        bool useNvenc = !isMvHevc && job.UseNvenc;
+        bool useQsv = !isMvHevc && !useNvenc && job.UseQsv;
         int nvencQp = job.UseExtraQuality ? profile.Hevc.Nvenc.ExtraQualityQp : profile.Hevc.Nvenc.Qp;
         int qsvQp = job.UseExtraQuality ? profile.Hevc.Qsv.ExtraQualityQp : profile.Hevc.Qsv.Qp;
+        int mvHevcCrf = job.UseExtraQuality ? profile.Hevc.MvHevc.ExtraQualityCrf : profile.Hevc.MvHevc.Crf;
         string stealPath = job.StealPath.Trim();
         bool stealAudio = !string.IsNullOrEmpty(stealPath) && job.StealAudio;
         bool stealSubtitles = !string.IsNullOrEmpty(stealPath) && job.StealSubtitles;
         logger.Log($"[Profile] {profile.SourcePath} (hash {profile.Hash}, {profile.Settings.Count} settings) -> output '{profile.OutputNameTemplate}'");
         decimal? crfOverride = null;
-        if (useNvenc)
+        if (isMvHevc)
         {
-            logger.Log($"[Profile] NVENC HEVC 10-bit: CQP {nvencQp} (uses ffmpeg hevc_nvenc instead of x264).");
+            logger.Log($"[Profile] MV-HEVC 8-bit x265 multiview: CRF {mvHevcCrf} (Full-TAB -> avs2yuv64 | x265_mv_x64 -> MP4Box + ffmpeg block_lr MKV).");
+        }
+        else if (useNvenc)
+        {
+            logger.Log($"[Profile] NVENC HEVC 10-bit: CQ {nvencQp} (uses ffmpeg hevc_nvenc instead of x264).");
         }
         else if (useQsv)
         {
@@ -171,7 +177,7 @@ public sealed class JobRunner(
         // This guarantees complete isolation between multiple parallel instances or manual runs.
         string jobTempDir = Path.Combine(Path.GetTempPath(), "BD3DOrchestrator", $"Job_{Guid.NewGuid():N}");
         fileSystem.CreateDirectory(jobTempDir);
-        this.CreatePluginTclHook(jobTempDir, inspection.MkvPath, titleToUse, stereoStyle, crfOverride, useNvenc || useQsv, stealAudio, stealSubtitles);
+        this.CreatePluginTclHook(jobTempDir, inspection.MkvPath, titleToUse, stereoStyle, crfOverride, isMvHevc || useNvenc || useQsv, stealAudio, stealSubtitles);
         ProcessHandle? bd3dProcess = null;
         try
         {
@@ -296,7 +302,11 @@ public sealed class JobRunner(
             }
         }
         pipeline.ApplyOutputNaming(projectFolder, titleToUse, stereoStyle);
-        if (useNvenc)
+        if (isMvHevc)
+        {
+            pipeline.PatchForMvHevc(projectFolder, mvHevcCrf, stereoStyle);
+        }
+        else if (useNvenc)
         {
             pipeline.PatchForNvenc(projectFolder, nvencQp, stereoStyle);
         }
@@ -309,7 +319,11 @@ public sealed class JobRunner(
         try
         {
             string record = $"hash={profile.Hash}{Environment.NewLine}source={profile.SourcePath}{Environment.NewLine}stereo_style={stereoStyle}{Environment.NewLine}";
-            if (useNvenc)
+            if (isMvHevc)
+            {
+                record += $"encoder=x265_mvhevc{Environment.NewLine}mvhevc_crf={mvHevcCrf}{Environment.NewLine}";
+            }
+            else if (useNvenc)
             {
                 record += $"encoder=hevc_nvenc{Environment.NewLine}nvenc_qp={nvencQp}{Environment.NewLine}";
             }
@@ -350,6 +364,10 @@ public sealed class JobRunner(
             }
         }
         pipeline.UpdateMuxJson(projectFolder, customEac3, inspection.CompanionFiles, extraMksFiles, stolenHasAudio);
+        if (isMvHevc)
+        {
+            pipeline.PatchMuxForMvHevc(projectFolder, mvHevcCrf);
+        }
         // 3. Start Encoding & Muxing
         logger.Log("[Step 3] Launching background x264/x265 encode and final MKV mux...");
         string launcherCmd = Path.Combine(projectFolder, "__ENCODE_3D_LAUNCHER.cmd");

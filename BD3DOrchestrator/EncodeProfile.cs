@@ -10,8 +10,8 @@ using System.Text.Json;
 namespace BD3DOrchestrator;
 
 public sealed record NvencProfile(
-    int Qp = 20,
-    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -level 5.1 -tier high -rc constqp -init_qpI {qp_i} -init_qpP {quality} -init_qpB {qp_b} -multipass fullres -rc-lookahead 32 -bf 4 -b_ref_mode middle -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
+    int Qp = 19,
+    string Flags = "-vf \"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,format=p010le\" -c:v hevc_nvenc -preset p7 -tune hq -level 5.1 -tier high -rc vbr -cq {quality} -b:v 0 -multipass fullres -spatial-aq 1 -aq-strength 4 -temporal-aq 1 -rc-lookahead 32 -bf 4 -b_ref_mode middle -qmin 0 -qmax 21 -qp_cb_offset -2 -qp_cr_offset -2 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709")
 {
     /// <summary>One QP step below <see cref="Qp"/>, as Extra Quality is for x264 CRF. Never below 1, the lowest QP.</summary>
     public int ExtraQualityQp => Math.Max(1, this.Qp - 1);
@@ -27,9 +27,18 @@ public sealed record QsvProfile(
     public int ExtraQualityQp => Math.Max(1, this.Qp - 1);
 }
 
-public sealed record HevcProfile(NvencProfile Nvenc, QsvProfile Qsv)
+public sealed record MvHevcProfile(
+    int Crf = 18,
+    string Flags = "--profile main --colorprim bt709 --transfer bt709 --colormatrix bt709 --range limited --preset medium --crf {quality} --no-weightp --min-keyint 1 --no-sao --deblock -2:-2 --rdoq-level 2 --psy-rdoq 1.0 --psy-rd 2.0 --aq-mode 1 --aq-strength 0.7 --no-cutree --qcomp 0.7 --repeat-headers --no-open-gop")
 {
-    public HevcProfile() : this(new(), new()) { }
+    /// <summary>One CRF step below <see cref="Crf"/>, never below 0.</summary>
+    public int ExtraQualityCrf => Math.Max(0, this.Crf - 1);
+}
+
+public sealed record HevcProfile(NvencProfile Nvenc, QsvProfile Qsv, MvHevcProfile MvHevc)
+{
+    public HevcProfile(NvencProfile nvenc, QsvProfile qsv) : this(nvenc, qsv, new()) { }
+    public HevcProfile() : this(new(), new(), new()) { }
 }
 
 public interface IEncodeProfile
@@ -77,7 +86,7 @@ public sealed class EncodeProfile : IEncodeProfile
     // Ordered only so TclBlock reads like profile.json; Tcl variable names are case-sensitive, hence Ordinal.
     private readonly OrderedDictionary<string, string> _settings = [with(StringComparer.Ordinal)];
 
-    public StereoStyle DefaultStereoStyle { get; } = StereoStyle.HalfTab;
+    public StereoStyle DefaultStereoStyle { get; } = StereoStyle.MvHevc;
     public string FullResX264Level { get; } = "force 5.0";
     public string Hash { get; }
     public HevcProfile Hevc { get; } = new();
@@ -104,7 +113,7 @@ public sealed class EncodeProfile : IEncodeProfile
         {
             this.MkvTitleTemplate = title;
         }
-        StereoStyle profileDefaultStyle = StereoStyle.HalfTab;
+        StereoStyle profileDefaultStyle = StereoStyle.MvHevc;
         if (root.TryGetProperty(nameof(this.DefaultStereoStyle), out JsonElement styleElem)
             && styleElem.GetString() is { Length: > 0 } styleName
             && Enum.TryParse(styleName, ignoreCase: true, out StereoStyle parsedStyle))
@@ -138,7 +147,8 @@ public sealed class EncodeProfile : IEncodeProfile
             .Append(this.MkvTitleTemplate).Append('\n')
             .Append(this.FullResX264Level).Append('\n')
             .Append(this.Hevc.Nvenc.Qp).Append('/').Append(this.Hevc.Nvenc.Flags).Append('\n')
-            .Append(this.Hevc.Qsv.Qp).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n');
+            .Append(this.Hevc.Qsv.Qp).Append('/').Append(this.Hevc.Qsv.SoftwareFilter).Append('/').Append(this.Hevc.Qsv.VppFilter).Append('/').Append(this.Hevc.Qsv.Flags).Append('\n')
+            .Append(this.Hevc.MvHevc.Crf).Append('/').Append(this.Hevc.MvHevc.Flags).Append('\n');
         foreach ((string key, string value) in this._settings.OrderBy(setting => setting.Key, StringComparer.Ordinal))
         {
             canon.Append(key).Append('=').Append(value).Append('\n');
@@ -152,9 +162,10 @@ public sealed class EncodeProfile : IEncodeProfile
     {
         NvencProfile nvenc = new();
         QsvProfile qsv = new();
+        MvHevcProfile mvHevc = new();
         if (!root.TryGetProperty(nameof(Hevc), out JsonElement hevcElem) || hevcElem.ValueKind is not JsonValueKind.Object)
         {
-            return new(nvenc, qsv);
+            return new(nvenc, qsv, mvHevc);
         }
         if (hevcElem.TryGetProperty(nameof(HevcProfile.Nvenc), out JsonElement nvencElem) && nvencElem.ValueKind is JsonValueKind.Object)
         {
@@ -174,9 +185,18 @@ public sealed class EncodeProfile : IEncodeProfile
                 Flags = ReadString(qsvElem, nameof(QsvProfile.Flags), qsv.Flags)
             };
         }
+        if (hevcElem.TryGetProperty(nameof(HevcProfile.MvHevc), out JsonElement mvElem) && mvElem.ValueKind is JsonValueKind.Object)
+        {
+            mvHevc = mvHevc with
+            {
+                Crf = ReadInt(mvElem, nameof(MvHevcProfile.Crf), mvHevc.Crf),
+                Flags = ReadString(mvElem, nameof(MvHevcProfile.Flags), mvHevc.Flags)
+            };
+        }
         RequirePlaceholders("Hevc.Nvenc.Flags", nvenc.Flags, "{quality}");
         RequirePlaceholders("Hevc.Qsv.Flags", qsv.Flags, "{filter}", "{quality}");
-        return new(nvenc, qsv);
+        RequirePlaceholders("Hevc.MvHevc.Flags", mvHevc.Flags, "{quality}");
+        return new(nvenc, qsv, mvHevc);
 
         // Without these the encode would silently run with no quality setting (or no color/format filter).
         static void RequirePlaceholders(string name, string flags, params string[] placeholders)

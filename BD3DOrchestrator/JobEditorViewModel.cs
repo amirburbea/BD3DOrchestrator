@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Threading.Tasks;
 
 namespace BD3DOrchestrator;
@@ -19,6 +20,7 @@ public sealed class JobEditorViewModel : ObservableObject
         this._profile = profile;
         this._runner = runner;
         this._logger = logger;
+        this.Job.PropertyChanged += this.OnJobPropertyChanged;
         this.Job.StereoStyle = profile.DefaultStereoStyle;
         this.Capabilities = runner.Capabilities;
     }
@@ -66,11 +68,15 @@ public sealed class JobEditorViewModel : ObservableObject
     {
         get
         {
+            if (this.Job.StereoStyle.IsMvHevc)
+            {
+                return $"Extra quality: encode at CRF {this._profile.Hevc.MvHevc.ExtraQualityCrf} instead of {this._profile.Hevc.MvHevc.Crf} (bigger file)";
+            }
             if (this.UseHardwareHevc)
             {
                 return this.SelectedHardwareEncoder switch
                 {
-                    HardwareEncoder.Nvenc => $"Extra quality: encode at CQP {this._profile.Hevc.Nvenc.ExtraQualityQp} instead of {this._profile.Hevc.Nvenc.Qp} (bigger file)",
+                    HardwareEncoder.Nvenc => $"Extra quality: encode at CQ {this._profile.Hevc.Nvenc.ExtraQualityQp} instead of {this._profile.Hevc.Nvenc.Qp} (bigger file)",
                     HardwareEncoder.QsvVpp or HardwareEncoder.Qsv => $"Extra quality: encode at CQP {this._profile.Hevc.Qsv.ExtraQualityQp} instead of {this._profile.Hevc.Qsv.Qp} (bigger file)",
                     _ => string.Empty
                 };
@@ -83,7 +89,7 @@ public sealed class JobEditorViewModel : ObservableObject
 
     public string HardwareQualitySummary => this.SelectedHardwareEncoder switch
     {
-        HardwareEncoder.Nvenc => $"10-bit hevc_nvenc — CQP {this._profile.Hevc.Nvenc.Qp}, or CQP {this._profile.Hevc.Nvenc.ExtraQualityQp} with Extra Quality",
+        HardwareEncoder.Nvenc => $"10-bit hevc_nvenc — CQ {this._profile.Hevc.Nvenc.Qp}, or CQ {this._profile.Hevc.Nvenc.ExtraQualityQp} with Extra Quality",
         HardwareEncoder.QsvVpp => $"10-bit hevc_qsv (vpp_qsv) — CQP {this._profile.Hevc.Qsv.Qp}, or CQP {this._profile.Hevc.Qsv.ExtraQualityQp} with Extra Quality",
         HardwareEncoder.Qsv => $"10-bit hevc_qsv (software p010le) — CQP {this._profile.Hevc.Qsv.Qp}, or CQP {this._profile.Hevc.Qsv.ExtraQualityQp} with Extra Quality",
         _ => string.Empty
@@ -98,14 +104,23 @@ public sealed class JobEditorViewModel : ObservableObject
     /// <summary>
     /// Hardware encoders always have a 1-step quality boost; x264 requires CRF mode above 0.
     /// </summary>
-    public bool IsExtraQualityAvailable => this.UseHardwareHevc || this._profile.ExtraQualityCrf is not null;
+    public bool IsExtraQualityAvailable => this.Job.StereoStyle.IsMvHevc || this.UseHardwareHevc || this._profile.ExtraQualityCrf is not null;
 
-    public bool IsHardwareEncodingAvailable => this.AvailableHardwareEncoders.Count > 0;
+    public bool IsHardwareEncodingAvailable => this.AvailableHardwareEncoders.Count > 0 && !this.Job.StereoStyle.IsMvHevc;
 
     public Job Job
     {
         get;
-        set => this.SetField(ref field, value);
+        set
+        {
+            if (ReferenceEquals(field, value))
+            {
+                return;
+            }
+            field.PropertyChanged -= this.OnJobPropertyChanged;
+            value.PropertyChanged += this.OnJobPropertyChanged;
+            this.SetField(ref field, value);
+        }
     } = new();
 
     public HardwareEncoder SelectedHardwareEncoder
@@ -181,18 +196,29 @@ public sealed class JobEditorViewModel : ObservableObject
 
     private void ApplyDefaultHardwareEncoder()
     {
+        this.Job.UseNvenc = false;
+        this.Job.UseQsv = false;
         if (this.AvailableHardwareEncoders is [{ } first, ..])
         {
             this.SelectedHardwareEncoder = first;
-            this.ApplySelectedHardwareEncoder();
-        }
-        else
-        {
-            this.Job.UseNvenc = false;
-            this.Job.UseQsv = false;
         }
         this.OnPropertyChanged(nameof(this.UseHardwareHevc));
         this.OnPropertyChanged(nameof(this.HardwareQualitySummary));
+        this.OnPropertyChanged(nameof(this.IsExtraQualityAvailable));
+        this.OnPropertyChanged(nameof(this.ExtraQualityLabel));
+    }
+
+    private void OnJobPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(Job.StereoStyle))
+        {
+            return;
+        }
+        if (this.Job.StereoStyle.IsMvHevc && this.UseHardwareHevc)
+        {
+            this.UseHardwareHevc = false;
+        }
+        this.OnPropertyChanged(nameof(this.IsHardwareEncodingAvailable));
         this.OnPropertyChanged(nameof(this.IsExtraQualityAvailable));
         this.OnPropertyChanged(nameof(this.ExtraQualityLabel));
     }
