@@ -14,6 +14,8 @@ namespace BD3DOrchestrator;
 
 public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile profile, IMessageLogger logger, IFileSystem fileSystem, IProcessRunner processRunner)
 {
+    public const string OutputDirectoryName = "output";
+
     private static readonly string[] _mux3DOptionsFiles = ["__MUX_3D_OPTIONS.json", "_CUSTOM_MUX_3D_OPTIONS.json"];
 
     private static readonly string[] _tags3DFiles = ["__TAGS_3D.xml", "_CUSTOM_TAGS_3D.xml"];
@@ -44,8 +46,8 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
 
     /// <summary>
     /// Replaces BD3D2MK3D's generated output file name (Title + stereo/resolution/director
-    /// suffixes) and MKV segment title in the mux option files with the profile's naming template.
-    /// The output directory chosen by BD3D2MK3D is preserved.
+    /// suffixes) and MKV segment title in the mux option files with the profile's naming template,
+    /// placing the final output inside an <c>output</c> subfolder.
     /// </summary>
     public void ApplyOutputNaming(string projectMkv3dDir, string title, StereoStyle stereoStyle)
     {
@@ -79,8 +81,18 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                                 {
                                     fileName = $"{Path.ChangeExtension(fileName, null)}.custom{Path.GetExtension(fileName)}";
                                 }
-                                string newPath = Path.GetDirectoryName(args[i + 1]) is { Length: > 0 } dir ? Path.Combine(dir, fileName) : fileName;
-                                logger.Log($"[Naming] {Path.GetFileName(args[i + 1])} -> {fileName}");
+                                string existingDir = Path.GetDirectoryName(args[i + 1]) ?? string.Empty;
+                                string outputDir = existingDir.Length > 0
+                                    ? (string.Equals(Path.GetFileName(existingDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), OutputDirectoryName, StringComparison.OrdinalIgnoreCase)
+                                        ? existingDir
+                                        : Path.Combine(existingDir, OutputDirectoryName))
+                                    : OutputDirectoryName;
+                                string absoluteOutputDir = Path.IsPathRooted(outputDir)
+                                    ? outputDir
+                                    : Path.Combine(projectMkv3dDir, outputDir);
+                                fileSystem.CreateDirectory(absoluteOutputDir);
+                                string newPath = Path.Combine(outputDir, fileName);
+                                logger.Log($"[Naming] {args[i + 1]} -> {newPath}");
                                 args[i + 1] = newPath;
                             }
                             break;
@@ -577,6 +589,10 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
 
             System.Text.StringBuilder sb = new();
             sb.Append("@echo off\r\n");
+            if (!string.IsNullOrEmpty(outputDir))
+            {
+                sb.Append($"if not exist \"{EscapeBatchArg(outputDir)}\" mkdir \"{EscapeBatchArg(outputDir)}\"\r\n");
+            }
             sb.Append($"\"{EscapeBatchArg(mp4boxExe)}\" -add \"{EscapeBatchArg(videoFile)}:fps={mp4boxFps}:colr=nclx,bt709,bt709,bt709,off\"");
             foreach ((string audioPath, string? lang) in audioTracks)
             {

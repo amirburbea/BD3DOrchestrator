@@ -48,8 +48,24 @@ public sealed class OrchestratorPipelineTests
 
         pipeline.ApplyOutputNaming(ProjectDir, "Tron: Legacy", StereoStyle.HalfTab);
 
-        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|D:\Out\Tron Legacy.3d.tab.mkv|--title|Tron: Legacy (3D)");
-        await Assert.That(ReadArgs(fs, @"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json")).IsEqualTo(@"--output|D:\Out\Tron Legacy.3d.tab.custom.mkv|--title|Tron: Legacy (3D)");
+        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|D:\Out\output\Tron Legacy.3d.tab.mkv|--title|Tron: Legacy (3D)");
+        await Assert.That(ReadArgs(fs, @"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json")).IsEqualTo(@"--output|D:\Out\output\Tron Legacy.3d.tab.custom.mkv|--title|Tron: Legacy (3D)");
+        await Assert.That(fs.DirectoryExists(@"D:\Out\output")).IsTrue();
+    }
+
+    [Test]
+    public async Task ApplyOutputNaming_RelativeOutput_PlacesFileInOutputSubfolderAndIsIdempotent()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(MuxJson, """["--output","Orig.mkv","--title","Orig"]""");
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        pipeline.ApplyOutputNaming(ProjectDir, "Finding Nemo (2003)", StereoStyle.MvHevc);
+        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|output\Finding Nemo (2003).3d.tab.mkv|--title|Finding Nemo (2003) (3D)");
+        await Assert.That(fs.DirectoryExists(@"P:\Proj\MKV3D\output")).IsTrue();
+
+        pipeline.ApplyOutputNaming(ProjectDir, "Finding Nemo (2003)", StereoStyle.MvHevc);
+        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|output\Finding Nemo (2003).3d.tab.mkv|--title|Finding Nemo (2003) (3D)");
     }
 
     // ---- FindDemuxedDtsFile ----
@@ -466,6 +482,7 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(tags).Contains("x265_mv_x64.exe (multiview)").And.Contains("--no-weightp").And.Contains("--min-keyint 1").And.Contains("--psy-rdoq 6.0");
 
         string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D.cmd");
+        await Assert.That(muxCmd).Contains("if not exist \"C:\\Out\" mkdir \"C:\\Out\"");
         await Assert.That(muxCmd).Contains("mp4box.exe");
         await Assert.That(muxCmd).Contains("-add \"MKV3D_3D.265:fps=24000/1001:colr=nclx,bt709,bt709,bt709,off\"");
         await Assert.That(muxCmd).Contains("-add \"audio.ec3:lang=eng\"");
@@ -486,6 +503,7 @@ public sealed class OrchestratorPipelineTests
         pipeline.PatchMuxForMvHevc(@"P:\Proj\MKV3D", crf: 18);
 
         string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D.cmd");
+        await Assert.That(muxCmd).Contains("if not exist \"C:\\Out\" mkdir \"C:\\Out\"");
         await Assert.That(muxCmd).Contains("\"CUSTOM_3D.265:fps=24:colr=nclx,bt709,bt709,bt709,off\"");
         await Assert.That(muxCmd).Contains("-add \"audio.ec3:lang=eng\"");
         await Assert.That(muxCmd).Contains(@"-new ""C:\Out\Movie.3d.mvhevc.mp4""");
