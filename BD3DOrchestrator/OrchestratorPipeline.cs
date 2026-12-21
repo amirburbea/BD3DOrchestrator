@@ -431,12 +431,31 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string pluginsDir = Path.Combine(settings.ToolsetDirectory, "plugins64bit");
         string flags = profile.Hevc.MvHevc.Flags
             .Replace("{quality}", crf.ToString(CultureInfo.InvariantCulture));
-        string asmFlag = Avx512F.IsSupported && Avx512BW.IsSupported && Avx512DQ.IsSupported && Avx512F.VL.IsSupported
-            ? "--asm avx512 "
-            : string.Empty;
-        string encodeBlock =
-            $"set \"PATH={EscapeBatchArg(settings.ToolsetDirectory)};{EscapeBatchArg(pluginsDir)};%PATH%\"\r\n" +
-            $"\"{EscapeBatchArg(avs2yuvExe)}\" \"__ENCODE_3D_MOVIE.avs\" -o - | \"{EscapeBatchArg(x265MvExe)}\" --y4m --multiview-config \"mv_config.cfg\" {asmFlag}{flags} --csv \"x265_mv.csv\" --output \"MKV3D_3D.265\"";
+        string remoteHost = settings.RemoteMvHevcHost.Trim();
+        bool useRemote = !string.IsNullOrEmpty(remoteHost);
+        string encodeBlock;
+        string encoderLabel;
+        if (useRemote)
+        {
+            int remotePort = settings.RemoteMvHevcPort > 0 ? settings.RemoteMvHevcPort : 5055;
+            string jobName = Path.GetFileName(Path.GetDirectoryName(projectMkv3dDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? projectMkv3dDir);
+            string remoteScriptPath = Path.Combine(projectMkv3dDir, "remote_mvhevc.ps1");
+            fileSystem.WriteAllText(remoteScriptPath, BuildRemoteMvHevcScript(remoteHost, remotePort, avs2yuvExe, flags, jobName));
+            encodeBlock =
+                $"set \"PATH={EscapeBatchArg(settings.ToolsetDirectory)};{EscapeBatchArg(pluginsDir)};%PATH%\"\r\n" +
+                "powershell -NoProfile -ExecutionPolicy Bypass -File \"remote_mvhevc.ps1\"";
+            encoderLabel = $"x265_mv remote ({remoteHost}:{remotePort})";
+        }
+        else
+        {
+            string asmFlag = Avx512F.IsSupported && Avx512BW.IsSupported && Avx512DQ.IsSupported && Avx512F.VL.IsSupported
+                ? "--asm avx512 "
+                : string.Empty;
+            encodeBlock =
+                $"set \"PATH={EscapeBatchArg(settings.ToolsetDirectory)};{EscapeBatchArg(pluginsDir)};%PATH%\"\r\n" +
+                $"\"{EscapeBatchArg(avs2yuvExe)}\" \"__ENCODE_3D_MOVIE.avs\" -o - | \"{EscapeBatchArg(x265MvExe)}\" --y4m --multiview-config \"mv_config.cfg\" {asmFlag}{flags} --csv \"x265_mv.csv\" --output \"MKV3D_3D.265\"";
+            encoderLabel = "x265_mv_x64.exe (multiview)";
+        }
         string trackName = $"0:{stereoStyle.TrackPrefix} (HEVC 8-bit x265 CRF {crf})";
 
         string encodeCmdPath = Path.Combine(projectMkv3dDir, "__ENCODE_3D.cmd");
@@ -447,7 +466,9 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             if (!ReferenceEquals(cmd, patchedCmd) && patchedCmd != cmd)
             {
                 fileSystem.WriteAllText(encodeCmdPath, patchedCmd);
-                logger.Log($"[MV-HEVC] Rewrote __ENCODE_3D.cmd for 8-bit x265 multiview (CRF {crf}, --no-weightp, --min-keyint 1).");
+                logger.Log(useRemote
+                    ? $"[MV-HEVC] Rewrote __ENCODE_3D.cmd for remote MV-HEVC encode on {remoteHost}:{(settings.RemoteMvHevcPort > 0 ? settings.RemoteMvHevcPort : 5055)} (CRF {crf})."
+                    : $"[MV-HEVC] Rewrote __ENCODE_3D.cmd for 8-bit x265 multiview (CRF {crf}, --no-weightp, --min-keyint 1).");
             }
             else
             {
@@ -463,7 +484,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             }
             string xml = fileSystem.ReadAllText(tagsPath);
             string escapedFlags = System.Security.SecurityElement.Escape(flags) ?? flags;
-            string patchedXml = EncoderTagRegex().Replace(xml, "$1x265_mv_x64.exe (multiview)$2", 1);
+            string patchedXml = EncoderTagRegex().Replace(xml, $"$1{encoderLabel}$2", 1);
             patchedXml = EncoderSettingsTagRegex().Replace(patchedXml, $"$1{escapedFlags}$2", 1);
             if (patchedXml != xml)
             {
@@ -471,6 +492,85 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             }
         }
         this.UpdateVideoTrackName(projectMkv3dDir, "[MV-HEVC]", trackName);
+    }
+
+    private static string BuildRemoteMvHevcScript(string host, int port, string avs2yuvExe, string flags, string jobName)
+    {
+        string headerJson = JsonSerializer.Serialize(new { job = jobName, flags });
+        string psHost = host.Replace("'", "''");
+        string psExe = avs2yuvExe.Replace("'", "''");
+        string psHeader = headerJson.Replace("'", "''");
+        return $$"""
+            $ErrorActionPreference = 'Stop'
+            $remoteHost = '{{psHost}}'
+            $remotePort = {{port}}
+            $avs2yuvExe = '{{psExe}}'
+            $headerLine = '{{psHeader}}' + "`n"
+            $workdir = (Get-Location).Path
+
+            function Read-ExactBytes($stream, [long]$count, [string]$outPath) {
+                $fs = [IO.File]::Create($outPath)
+                $buf = New-Object byte[] (4MB)
+                [long]$remaining = $count
+                try {
+                    while ($remaining -gt 0) {
+                        $toRead = [int][Math]::Min($buf.Length, $remaining)
+                        $n = $stream.Read($buf, 0, $toRead)
+                        if ($n -le 0) { throw "Unexpected EOF receiving $outPath ($remaining bytes remaining)" }
+                        $fs.Write($buf, 0, $n)
+                        $remaining -= $n
+                    }
+                } finally {
+                    $fs.Close()
+                }
+            }
+
+            Write-Host "[Remote MV-HEVC] Connecting to ${remoteHost}:${remotePort}..."
+            $tcp = [Net.Sockets.TcpClient]::new($remoteHost, $remotePort)
+            $tcp.SendBufferSize = 4MB
+            $tcp.ReceiveBufferSize = 4MB
+            $net = $tcp.GetStream()
+
+            $headerBytes = [Text.Encoding]::UTF8.GetBytes($headerLine)
+            $net.Write($headerBytes, 0, $headerBytes.Length)
+            $net.Flush()
+
+            Write-Host "[Remote MV-HEVC] Streaming Y4M from avs2yuv64..."
+            $psi = [Diagnostics.ProcessStartInfo]::new($avs2yuvExe, "`"$workdir\__ENCODE_3D_MOVIE.avs`" -o -")
+            $psi.WorkingDirectory = $workdir
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $proc = [Diagnostics.Process]::Start($psi)
+
+            $proc.StandardOutput.BaseStream.CopyTo($net, 4MB)
+            $net.Flush()
+            $tcp.Client.Shutdown([Net.Sockets.SocketShutdown]::Send)
+            $proc.WaitForExit()
+            if ($proc.ExitCode -ne 0) {
+                Write-Host "[Remote MV-HEVC] WARNING: avs2yuv64 exited with code $($proc.ExitCode)"
+            }
+
+            Write-Host "[Remote MV-HEVC] Waiting for remote x265_mv to finish..."
+            $respBuf = New-Object IO.MemoryStream
+            while ($true) {
+                $b = $net.ReadByte()
+                if ($b -lt 0) { throw "Remote host closed connection before sending status" }
+                if ($b -eq 10) { break }
+                $respBuf.WriteByte([byte]$b)
+            }
+            $resp = [Text.Encoding]::UTF8.GetString($respBuf.ToArray()) | ConvertFrom-Json
+            Write-Host "[Remote MV-HEVC] Remote exit=$($resp.exit), hevc=$($resp.hevc_bytes) bytes, csv=$($resp.csv_bytes) bytes"
+
+            if ($resp.hevc_bytes -gt 0) {
+                Read-ExactBytes $net ([long]$resp.hevc_bytes) (Join-Path $workdir 'MKV3D_3D.265')
+            }
+            if ($resp.csv_bytes -gt 0) {
+                Read-ExactBytes $net ([long]$resp.csv_bytes) (Join-Path $workdir 'x265_mv.csv')
+            }
+            $net.Close()
+            $tcp.Close()
+            exit [int]$resp.exit
+            """;
     }
 
     /// <summary>

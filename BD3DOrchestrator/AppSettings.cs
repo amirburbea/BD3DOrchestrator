@@ -31,6 +31,12 @@ public class AppSettings
     /// <summary>Optional per-PC default 3D format (HalfTab, FullTab, HalfSbs, FullSbs, MvHevc). Null = use profile.json.</summary>
     public StereoStyle? DefaultStereoStyle { get; set; }
 
+    /// <summary>Optional host (e.g. UTM bridge IP 192.168.64.1) running mvhevc_server.py for remote native MV-HEVC encoding.</summary>
+    public string RemoteMvHevcHost { get; set; } = string.Empty;
+
+    /// <summary>TCP port for <see cref="RemoteMvHevcHost"/> (default 5055).</summary>
+    public int RemoteMvHevcPort { get; set; } = 5055;
+
     public string ResolvedProfilePath => string.IsNullOrWhiteSpace(this.ProfilePath)
         ? Path.Combine(AppContext.BaseDirectory, "profile.json")
         : this.ProfilePath;
