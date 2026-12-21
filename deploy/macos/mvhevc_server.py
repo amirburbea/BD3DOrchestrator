@@ -112,10 +112,23 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, stage_root: Path, ke
             send_file(conn, out_265)
         if csv_bytes > 0:
             send_file(conn, out_csv)
+
+        confirmed = False
+        try:
+            conn.settimeout(30.0)
+            ack = recv_line(conn).decode("utf-8", errors="replace").strip()
+            confirmed = ack == "OK"
+            if not confirmed:
+                print(f"[mvhevc_server] Client did not confirm OK (got {ack!r}); keeping {stage_dir}", flush=True)
+        except Exception as exc:
+            print(f"[mvhevc_server] No client OK confirmation ({exc}); keeping {stage_dir}", flush=True)
     finally:
         conn.close()
-        if not keep:
+        if not keep and rc == 0 and locals().get("confirmed", False):
             shutil.rmtree(stage_dir, ignore_errors=True)
+            print(f"[mvhevc_server] Cleaned up {stage_dir}", flush=True)
+        else:
+            print(f"[mvhevc_server] KEEPING stage={stage_dir}", flush=True)
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Persistent MV-HEVC TCP server for UTM macOS host.")

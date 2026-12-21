@@ -549,6 +549,9 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(remoteScript).Contains("avs2yuv64.exe");
         await Assert.That(remoteScript).Contains("MKV3D_3D.265");
         await Assert.That(remoteScript).Contains("x265_mv.csv");
+        await Assert.That(remoteScript).Contains("aborting so truncated output is never muxed");
+        await Assert.That(remoteScript).Contains("Frame count mismatch");
+        await Assert.That(remoteScript).Contains("OK`n");
 
         string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
         await Assert.That(tags).Contains("x265_mv remote (192.168.64.1:5055)");

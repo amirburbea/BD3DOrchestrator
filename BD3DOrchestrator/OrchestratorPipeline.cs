@@ -540,14 +540,22 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             $psi.WorkingDirectory = $workdir
             $psi.UseShellExecute = $false
             $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
             $proc = [Diagnostics.Process]::Start($psi)
 
+            $stderrTask = $proc.StandardError.ReadToEndAsync()
             $proc.StandardOutput.BaseStream.CopyTo($net, 4MB)
             $net.Flush()
             $tcp.Client.Shutdown([Net.Sockets.SocketShutdown]::Send)
             $proc.WaitForExit()
+            $avsStderr = $stderrTask.GetAwaiter().GetResult()
+            if ($avsStderr) { Write-Host $avsStderr.Trim() }
             if ($proc.ExitCode -ne 0) {
-                Write-Host "[Remote MV-HEVC] WARNING: avs2yuv64 exited with code $($proc.ExitCode)"
+                throw "avs2yuv64 exited with code $($proc.ExitCode); aborting so truncated output is never muxed."
+            }
+            $expectedFrames = $null
+            if ($avsStderr -match '(\d+)\s+frames') {
+                $expectedFrames = [int]$Matches[1]
             }
 
             Write-Host "[Remote MV-HEVC] Waiting for remote x265_mv to finish..."
@@ -561,15 +569,40 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             $resp = [Text.Encoding]::UTF8.GetString($respBuf.ToArray()) | ConvertFrom-Json
             Write-Host "[Remote MV-HEVC] Remote exit=$($resp.exit), hevc=$($resp.hevc_bytes) bytes, csv=$($resp.csv_bytes) bytes"
 
+            $hevcPath = Join-Path $workdir 'MKV3D_3D.265'
+            $csvPath = Join-Path $workdir 'x265_mv.csv'
             if ($resp.hevc_bytes -gt 0) {
-                Read-ExactBytes $net ([long]$resp.hevc_bytes) (Join-Path $workdir 'MKV3D_3D.265')
+                Read-ExactBytes $net ([long]$resp.hevc_bytes) $hevcPath
             }
             if ($resp.csv_bytes -gt 0) {
-                Read-ExactBytes $net ([long]$resp.csv_bytes) (Join-Path $workdir 'x265_mv.csv')
+                Read-ExactBytes $net ([long]$resp.csv_bytes) $csvPath
             }
+
+            if ([int]$resp.exit -ne 0) {
+                throw "Remote x265_mv exited with code $($resp.exit)"
+            }
+            if ($null -ne $expectedFrames -and (Test-Path $csvPath)) {
+                $rows = Import-Csv $csvPath
+                if ($rows -and $rows.Count -gt 0) {
+                    $row = $rows[0]
+                    $iCount = 0; $pCount = 0; $bCount = 0
+                    [int]::TryParse("$($row.'I count')".Trim(), [ref]$iCount) | Out-Null
+                    [int]::TryParse("$($row.'P count')".Trim(), [ref]$pCount) | Out-Null
+                    [int]::TryParse("$($row.'B count')".Trim(), [ref]$bCount) | Out-Null
+                    $encodedFrames = $iCount + $pCount + $bCount
+                    if ($encodedFrames -ne $expectedFrames) {
+                        throw "Frame count mismatch: avs2yuv reported $expectedFrames, x265 CSV encoded $encodedFrames."
+                    }
+                    Write-Host "[Remote MV-HEVC] Verified exact frame count: $encodedFrames frames."
+                }
+            }
+
+            $okBytes = [Text.Encoding]::UTF8.GetBytes("OK`n")
+            $net.Write($okBytes, 0, $okBytes.Length)
+            $net.Flush()
             $net.Close()
             $tcp.Close()
-            exit [int]$resp.exit
+            exit 0
             """;
     }
 
