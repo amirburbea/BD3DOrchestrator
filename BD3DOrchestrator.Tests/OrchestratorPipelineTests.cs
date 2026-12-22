@@ -484,19 +484,24 @@ public sealed class OrchestratorPipelineTests
         string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\__MUX_3D.cmd");
         await Assert.That(muxCmd).Contains("if not exist \"C:\\Out\" mkdir \"C:\\Out\"");
         await Assert.That(muxCmd).Contains("mp4box.exe");
-        await Assert.That(muxCmd).Contains("-add \"MKV3D_3D.265:fps=24000/1001:colr=nclx,bt709,bt709,bt709,off\"");
-        await Assert.That(muxCmd).Contains("-add \"audio.ec3:lang=eng\"");
-        await Assert.That(muxCmd).Contains("-chap \"chapters.txt\"");
-        await Assert.That(muxCmd).Contains(@"-new ""C:\Out\Movie.3d.mvhevc.mp4""");
-        await Assert.That(muxCmd).Contains(@"if exist ""MKV3D.track_3_eng.sup"" copy /y ""MKV3D.track_3_eng.sup"" ""C:\Out\Movie.3d.mvhevc.eng.sup""");
-        await Assert.That(muxCmd).DoesNotContain("mkvmerge.exe").And.DoesNotContain("hevc_mp4toannexb");
+        await Assert.That(muxCmd).Contains("-add \"MKV3D_3D.265:fps=24000/1001:colr=nclx,bt709,bt709,bt709,off\" -new \"MKV3D_3D_mv.mp4\"");
+        await Assert.That(muxCmd).Contains("mkvmerge.exe");
+        await Assert.That(muxCmd).Contains("\"@_MV_EXTRAS_OPTIONS.json\"");
+        await Assert.That(muxCmd).Contains("-map 0:v:0 -map 1 -map_metadata 1 -map_chapters 1 -c copy -bsf:v:0 hevc_mp4toannexb -max_interleave_delta 0 -metadata:s:v:0 stereo_mode=block_lr");
+        await Assert.That(muxCmd).Contains("\"C:\\Out\\Movie.3d.mvhevc.mkv\"");
+        await Assert.That(muxCmd).Contains("del /f /q \"MKV3D_3D_mv.mp4\" \"MKV3D_3D_extras.mkv\" 2>nul");
+
+        string extrasJson = fs.ReadAllText(@"P:\Proj\MKV3D\_MV_EXTRAS_OPTIONS.json");
+        await Assert.That(extrasJson).Contains("MKV3D_3D_extras.mkv").And.Contains("audio.ec3").And.Contains("MKV3D.track_3_eng.sup").And.Contains("chapters.txt");
+        await Assert.That(extrasJson).DoesNotContain("MKV3D_3D.265");
     }
 
     [Test]
-    public async Task PatchMuxForMvHevc_UsesCustomVideoFileAndDetectedFrameRate_AndOmitsMissingSubtitles()
+    public async Task PatchMuxForMvHevc_UsesCustomVideoFileAndDetectedFrameRate()
     {
         FakeFileSystem fs = new();
         fs.AddFile(@"C:\BD3D\toolset\gpac\mp4box.exe", "");
+        fs.AddFile(@"C:\BD3D\toolset\mkvmerge.exe", "");
         fs.AddFile(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json", """["--output","C:\\Out\\Movie.3d.mvhevc.mkv","--default-duration","0:24p","--stereo-mode","0:3","CUSTOM_3D.265","--language","0:eng","audio.ec3"]""");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
@@ -505,9 +510,9 @@ public sealed class OrchestratorPipelineTests
         string muxCmd = fs.ReadAllText(@"P:\Proj\MKV3D\_CUSTOM_MUX_3D.cmd");
         await Assert.That(muxCmd).Contains("if not exist \"C:\\Out\" mkdir \"C:\\Out\"");
         await Assert.That(muxCmd).Contains("\"CUSTOM_3D.265:fps=24:colr=nclx,bt709,bt709,bt709,off\"");
-        await Assert.That(muxCmd).Contains("-add \"audio.ec3:lang=eng\"");
-        await Assert.That(muxCmd).Contains(@"-new ""C:\Out\Movie.3d.mvhevc.mp4""");
-        await Assert.That(muxCmd).DoesNotContain("copy /y");
+        await Assert.That(muxCmd).Contains("-max_interleave_delta 0");
+        await Assert.That(muxCmd).Contains("-map_metadata 1").And.Contains("-map_chapters 1");
+        await Assert.That(muxCmd).Contains("\"@_CUSTOM_MV_EXTRAS_OPTIONS.json\"");
     }
 
     [Test]

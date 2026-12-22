@@ -623,10 +623,11 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     }
 
     /// <summary>
-    /// Rewrites <c>__MUX_3D.cmd</c> to mux the MV-HEVC stream, audio tracks, and chapters directly into an <c>.mp4</c>
-    /// via <c>MP4Box</c> (preserving <c>hvcC</c>+<c>lhvC</c> and avoiding CoreELEC 22's Matroska MV-HEVC stall bug).
-    /// Any subtitle files (<c>.sup</c>, <c>.srt</c>, <c>.ass</c>, <c>.ssa</c>) are copied next to the <c>.mp4</c> as
-    /// Kodi-compatible sidecar files (e.g. <c>Movie.eng.sup</c>), guarded by <c>if exist</c> when a disc has no subtitles.
+    /// Rewrites <c>__MUX_3D.cmd</c> to wrap the raw MV-HEVC stream via <c>MP4Box</c> (preserving <c>hvcC</c>+<c>lhvC</c>),
+    /// mux audio/subtitles/chapters with <c>mkvmerge</c> (without video, since <c>mkvmerge</c> strips View 1),
+    /// and combine both into the final <c>.mkv</c> via <c>ffmpeg -bsf:v:0 hevc_mp4toannexb -max_interleave_delta 0 -metadata:s:v:0 stereo_mode=block_lr</c>.
+    /// <c>-max_interleave_delta 0</c> prevents audio/subtitle packets from being dumped between <c>V[0]</c> and <c>V[1]</c>
+    /// (which otherwise emit <c>dts=N/A</c> after <c>hevc_mp4toannexb</c> and cause a startup stall on CoreELEC 22).
     /// Call after <see cref="UpdateMuxJson"/> so all final audio/subtitle options are included.
     /// </summary>
     public void PatchMuxForMvHevc(string projectMkv3dDir, int crf)
@@ -636,6 +637,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         {
             mp4boxExe = "mp4box.exe";
         }
+        string mkvmergeExe = this.ResolveToolsetExecutable("mkvmerge.exe");
 
         foreach (string muxJsonName in _mux3DOptionsFiles)
         {
@@ -644,12 +646,10 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             {
                 continue;
             }
-            string? outputPath = null;
+            string? outputMkv = null;
             string videoFile = "MKV3D_3D.265";
             string mp4boxFps = "24000/1001";
-            string? chaptersFile = null;
-            List<(string Path, string? Lang)> audioTracks = [];
-            List<(string Path, string? Lang, bool Forced)> subtitleTracks = [];
+            List<string> extrasArgs = [];
             try
             {
                 JsonDocumentOptions options = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
@@ -658,162 +658,81 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                 {
                     args.AddRange(doc.RootElement.EnumerateArray().Select(element => element.GetString() ?? ""));
                 }
-
-                string? pendingLang = null;
-                bool pendingForced = false;
-                for (int i = 0; i < args.Count; i++)
+                int videoIdx = args.FindIndex(a => a.EndsWith(".265", StringComparison.OrdinalIgnoreCase));
+                if (videoIdx >= 0)
                 {
-                    string arg = args[i];
-                    if (i + 1 < args.Count && (arg is "--output" or "-o"))
+                    videoFile = args[videoIdx];
+                }
+                int skipStart = videoIdx;
+                if (videoIdx >= 2)
+                {
+                    for (int i = videoIdx - 2; i >= 0; i -= 2)
                     {
-                        outputPath = args[++i];
-                        continue;
-                    }
-                    if (i + 1 < args.Count && arg.Equals("--chapters", StringComparison.OrdinalIgnoreCase))
-                    {
-                        chaptersFile = args[++i];
-                        continue;
-                    }
-                    if (i + 1 < args.Count && arg.Equals("--language", StringComparison.OrdinalIgnoreCase))
-                    {
-                        pendingLang = ParseTrackOptionValue(args[++i]);
-                        continue;
-                    }
-                    if (i + 1 < args.Count && arg.Equals("--forced-track", StringComparison.OrdinalIgnoreCase))
-                    {
-                        string val = ParseTrackOptionValue(args[++i]);
-                        pendingForced = val.Equals("yes", StringComparison.OrdinalIgnoreCase) || val == "1";
-                        continue;
-                    }
-                    if (i + 1 < args.Count && arg.Equals("--default-duration", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (ParseMp4BoxFps(args[++i]) is { } parsedFps)
+                        if (!_trackOptionSwitches.Contains(args[i]))
+                        {
+                            break;
+                        }
+                        if (args[i].Equals("--default-duration", StringComparison.OrdinalIgnoreCase)
+                            && ParseMp4BoxFps(args[i + 1]) is { } parsedFps)
                         {
                             mp4boxFps = parsedFps;
                         }
+                        skipStart = i;
+                    }
+                }
+                for (int i = 0; i < args.Count; i++)
+                {
+                    if (videoIdx >= 0 && i >= skipStart && i <= videoIdx)
+                    {
                         continue;
                     }
-                    if (i + 1 < args.Count && (_trackOptionSwitches.Contains(arg) || arg is "--attach-file" or "--attachment-name" or "--attachment-mime-type" or "--global-tags" or "--title" or "--chapter-language" or "--chapter-charset" or "--engage" or "--ui-language" or "--priority"))
+                    if (i + 1 < args.Count && (args[i] is "--output" or "-o"))
                     {
+                        outputMkv = args[i + 1];
+                        extrasArgs.Add(args[i]);
+                        extrasArgs.Add("MKV3D_3D_extras.mkv");
                         i++;
                         continue;
                     }
-                    if (arg.StartsWith('-'))
-                    {
-                        continue;
-                    }
-
-                    if (arg.EndsWith(".265", StringComparison.OrdinalIgnoreCase))
-                    {
-                        videoFile = arg;
-                    }
-                    else if (IsSubtitleSidecarFile(arg))
-                    {
-                        subtitleTracks.Add((arg, pendingLang, pendingForced));
-                    }
-                    else if (IsAudioTrackFile(arg))
-                    {
-                        audioTracks.Add((arg, pendingLang));
-                    }
-                    pendingLang = null;
-                    pendingForced = false;
+                    extrasArgs.Add(args[i]);
                 }
             }
             catch (Exception ex)
             {
-                logger.Log($"[MV-HEVC] Warning: Could not build MP4Box mux script from {muxJsonName}: {ex.Message}");
+                logger.Log($"[MV-HEVC] Warning: Could not build extras mux options from {muxJsonName}: {ex.Message}");
                 continue;
             }
-            if (string.IsNullOrWhiteSpace(outputPath))
+            if (string.IsNullOrWhiteSpace(outputMkv))
             {
                 continue;
             }
-
-            string outputMp4 = Path.ChangeExtension(outputPath, ".mp4");
-            string outputDir = Path.GetDirectoryName(outputMp4) ?? string.Empty;
-            string outputBaseName = Path.GetFileNameWithoutExtension(outputMp4);
+            string outputDir = Path.GetDirectoryName(outputMkv) ?? string.Empty;
+            string extrasJsonName = muxJsonName.StartsWith("_CUSTOM", StringComparison.OrdinalIgnoreCase)
+                ? "_CUSTOM_MV_EXTRAS_OPTIONS.json"
+                : "_MV_EXTRAS_OPTIONS.json";
             string muxCmdName = muxJsonName.StartsWith("_CUSTOM", StringComparison.OrdinalIgnoreCase)
                 ? "_CUSTOM_MUX_3D.cmd"
                 : "__MUX_3D.cmd";
+            fileSystem.WriteAllText(Path.Combine(projectMkv3dDir, extrasJsonName), JsonSerializer.Serialize(extrasArgs, _writeOptions));
 
-            System.Text.StringBuilder sb = new();
-            sb.Append("@echo off\r\n");
-            if (!string.IsNullOrEmpty(outputDir))
-            {
-                sb.Append($"if not exist \"{EscapeBatchArg(outputDir)}\" mkdir \"{EscapeBatchArg(outputDir)}\"\r\n");
-            }
-            sb.Append($"\"{EscapeBatchArg(mp4boxExe)}\" -add \"{EscapeBatchArg(videoFile)}:fps={mp4boxFps}:colr=nclx,bt709,bt709,bt709,off\"");
-            foreach ((string audioPath, string? lang) in audioTracks)
-            {
-                string langSuffix = !string.IsNullOrWhiteSpace(lang) && !lang.Equals("und", StringComparison.OrdinalIgnoreCase)
-                    ? $":lang={lang}"
-                    : string.Empty;
-                sb.Append($" -add \"{EscapeBatchArg(audioPath)}{langSuffix}\"");
-            }
-            if (!string.IsNullOrWhiteSpace(chaptersFile))
-            {
-                sb.Append($" -chap \"{EscapeBatchArg(chaptersFile)}\"");
-            }
-            sb.Append($" -new \"{EscapeBatchArg(outputMp4)}\"\r\n");
-            sb.Append("if errorlevel 1 exit /B %ERRORLEVEL%\r\n");
+            string mkdirLine = !string.IsNullOrEmpty(outputDir)
+                ? $"if not exist \"{EscapeBatchArg(outputDir)}\" mkdir \"{EscapeBatchArg(outputDir)}\"\r\n"
+                : string.Empty;
 
-            HashSet<string> usedSubNames = new(StringComparer.OrdinalIgnoreCase);
-            foreach ((string subPath, string? lang, bool forced) in subtitleTracks)
-            {
-                string ext = Path.GetExtension(subPath);
-                string langPart = !string.IsNullOrWhiteSpace(lang) && !lang.Equals("und", StringComparison.OrdinalIgnoreCase)
-                    ? $".{lang}"
-                    : string.Empty;
-                string forcedPart = forced ? ".forced" : string.Empty;
-                string candidateName = $"{outputBaseName}{langPart}{forcedPart}{ext}";
-                int suffix = 2;
-                while (!usedSubNames.Add(candidateName))
-                {
-                    candidateName = $"{outputBaseName}{langPart}{forcedPart}.{suffix++}{ext}";
-                }
-                string destSub = string.IsNullOrEmpty(outputDir) ? candidateName : Path.Combine(outputDir, candidateName);
-                sb.Append($"if exist \"{EscapeBatchArg(subPath)}\" copy /y \"{EscapeBatchArg(subPath)}\" \"{EscapeBatchArg(destSub)}\" >nul\r\n");
-            }
-
-            sb.Append("exit /B 0\r\n");
-            fileSystem.WriteAllText(Path.Combine(projectMkv3dDir, muxCmdName), sb.ToString());
-            logger.Log($"[MV-HEVC] Rewrote {muxCmdName} for MP4Box MP4 mux ({audioTracks.Count} audio, {subtitleTracks.Count} sidecar subtitle(s)).");
+            string script =
+                "@echo off\r\n" +
+                mkdirLine +
+                $"\"{EscapeBatchArg(mp4boxExe)}\" -add \"{EscapeBatchArg(videoFile)}:fps={mp4boxFps}:colr=nclx,bt709,bt709,bt709,off\" -new \"MKV3D_3D_mv.mp4\"\r\n" +
+                "if errorlevel 1 exit /B %ERRORLEVEL%\r\n" +
+                $"\"{EscapeBatchArg(mkvmergeExe)}\" \"@{extrasJsonName}\"\r\n" +
+                "if errorlevel 2 exit /B %ERRORLEVEL%\r\n" +
+                $"\"{EscapeBatchArg(settings.FfmpegExecutable)}\" -y -i \"MKV3D_3D_mv.mp4\" -i \"MKV3D_3D_extras.mkv\" -map 0:v:0 -map 1 -map_metadata 1 -map_chapters 1 -c copy -bsf:v:0 hevc_mp4toannexb -max_interleave_delta 0 -metadata:s:v:0 stereo_mode=block_lr -metadata:s:v:0 \"title=3D MV-HEVC (HEVC 8-bit x265 CRF {crf})\" \"{EscapeBatchArg(outputMkv)}\"\r\n" +
+                "if errorlevel 1 exit /B %ERRORLEVEL%\r\n" +
+                "del /f /q \"MKV3D_3D_mv.mp4\" \"MKV3D_3D_extras.mkv\" 2>nul\r\n" +
+                "exit /B 0\r\n";
+            fileSystem.WriteAllText(Path.Combine(projectMkv3dDir, muxCmdName), script);
+            logger.Log($"[MV-HEVC] Rewrote {muxCmdName} for MP4Box + mkvmerge extras + ffmpeg (-max_interleave_delta 0) block_lr MKV mux.");
         }
-    }
-
-    private static string ParseTrackOptionValue(string arg)
-    {
-        int colon = arg.IndexOf(':');
-        return (colon >= 0 ? arg[(colon + 1)..] : arg).Trim();
-    }
-
-    private static bool IsSubtitleSidecarFile(string path)
-    {
-        string ext = Path.GetExtension(path);
-        return ext.Equals(".sup", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".srt", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".ass", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".ssa", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsAudioTrackFile(string path)
-    {
-        string ext = Path.GetExtension(path);
-        return ext.Equals(".ec3", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".eac3", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".ac3", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".dts", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".dtshd", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".dtsma", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".thd", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".truehd", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".mka", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".flac", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".aac", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".opus", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".ogg", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".wav", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? ParseMp4BoxFps(string defaultDurationArg)
