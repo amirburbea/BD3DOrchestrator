@@ -70,7 +70,16 @@
         <!-- Steal Tracks from Previous Encode -->
         <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12"
                 IsEnabled="{Binding IsStealAvailable}"
-                ToolTip="Stealing tracks from a previous encode is disabled for MV-HEVC.">
+                ToolTipService.ShowOnDisabled="True">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsStealAvailable}" Value="False">
+                            <Setter Property="ToolTip" Value="Stealing tracks from a previous encode is disabled for MV-HEVC."/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <StackPanel IsEnabled="{Binding IsEditable}">
                 <TextBlock Text="Steal Tracks from Previous Encode" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,6"/>
                 <Grid>
