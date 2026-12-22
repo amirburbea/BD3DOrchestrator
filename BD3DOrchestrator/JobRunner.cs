@@ -107,8 +107,8 @@ public sealed class JobRunner(
         bool applyAvsTweak = job.ApplyAvsTweak;
         int mvHevcCrf = job.UseExtraQuality ? profile.Hevc.MvHevc.ExtraQualityCrf : profile.Hevc.MvHevc.Crf;
         string stealPath = job.StealPath.Trim();
-        bool stealAudio = !string.IsNullOrEmpty(stealPath) && job.StealAudio;
-        bool stealSubtitles = !string.IsNullOrEmpty(stealPath) && job.StealSubtitles;
+        bool stealAudio = !isMvHevc && !string.IsNullOrEmpty(stealPath) && job.StealAudio;
+        bool stealSubtitles = !isMvHevc && !string.IsNullOrEmpty(stealPath) && job.StealSubtitles;
         logger.Log($"[Profile] {profile.SourcePath} (hash {profile.Hash}, {profile.Settings.Count} settings) -> output '{profile.OutputNameTemplate}'");
         decimal? crfOverride = null;
         if (isMvHevc)

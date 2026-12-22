@@ -68,7 +68,9 @@
             </StackPanel>
         </Border>
         <!-- Steal Tracks from Previous Encode -->
-        <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+        <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12"
+                IsEnabled="{Binding IsStealAvailable}"
+                ToolTip="Stealing tracks from a previous encode is disabled for MV-HEVC.">
             <StackPanel IsEnabled="{Binding IsEditable}">
                 <TextBlock Text="Steal Tracks from Previous Encode" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,6"/>
                 <Grid>
