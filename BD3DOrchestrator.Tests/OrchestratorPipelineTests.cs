@@ -48,9 +48,9 @@ public sealed class OrchestratorPipelineTests
 
         pipeline.ApplyOutputNaming(ProjectDir, "Tron: Legacy", StereoStyle.HalfTab);
 
-        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|D:\Out\output\Tron Legacy.3d.tab.mkv|--title|Tron: Legacy (3D)");
-        await Assert.That(ReadArgs(fs, @"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json")).IsEqualTo(@"--output|D:\Out\output\Tron Legacy.3d.tab.custom.mkv|--title|Tron: Legacy (3D)");
-        await Assert.That(fs.DirectoryExists(@"D:\Out\output")).IsTrue();
+        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|D:\Out\Tron Legacy\Tron Legacy.3d.tab.mkv|--title|Tron: Legacy (3D)");
+        await Assert.That(ReadArgs(fs, @"P:\Proj\MKV3D\_CUSTOM_MUX_3D_OPTIONS.json")).IsEqualTo(@"--output|D:\Out\Tron Legacy\Tron Legacy.3d.tab.custom.mkv|--title|Tron: Legacy (3D)");
+        await Assert.That(fs.DirectoryExists(@"D:\Out\Tron Legacy")).IsTrue();
     }
 
     [Test]
@@ -61,11 +61,11 @@ public sealed class OrchestratorPipelineTests
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
         pipeline.ApplyOutputNaming(ProjectDir, "Finding Nemo (2003)", StereoStyle.MvHevc);
-        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|output\Finding Nemo (2003).3d.tab.mkv|--title|Finding Nemo (2003) (3D)");
-        await Assert.That(fs.DirectoryExists(@"P:\Proj\MKV3D\output")).IsTrue();
+        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|Finding Nemo (2003)\Finding Nemo (2003).3d.tab.mkv|--title|Finding Nemo (2003) (3D)");
+        await Assert.That(fs.DirectoryExists(@"P:\Proj\MKV3D\Finding Nemo (2003)")).IsTrue();
 
         pipeline.ApplyOutputNaming(ProjectDir, "Finding Nemo (2003)", StereoStyle.MvHevc);
-        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|output\Finding Nemo (2003).3d.tab.mkv|--title|Finding Nemo (2003) (3D)");
+        await Assert.That(ReadArgs(fs, MuxJson)).IsEqualTo(@"--output|Finding Nemo (2003)\Finding Nemo (2003).3d.tab.mkv|--title|Finding Nemo (2003) (3D)");
     }
 
     // ---- FindDemuxedDtsFile ----

@@ -37,7 +37,22 @@ def send_file(sock: socket.socket, path: Path) -> int:
             total += len(chunk)
     return total
 
+def enable_keepalive(sock: socket.socket) -> None:
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        if sys.platform == "darwin":
+            sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, "TCP_KEEPALIVE", 0x10), 60)
+        elif hasattr(socket, "TCP_KEEPIDLE"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 60)
+        if hasattr(socket, "TCP_KEEPINTVL"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 30)
+        if hasattr(socket, "TCP_KEEPCNT"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 10)
+    except OSError as exc:
+        print(f"[mvhevc_server] Keepalive setup skipped: {exc}", flush=True)
+
 def handle_client(conn: socket.socket, addr, x265_bin: str, stage_root: Path, keep: bool) -> None:
+    enable_keepalive(conn)
     print(f"[mvhevc_server] Connected from {addr[0]}:{addr[1]}", flush=True)
     header_raw = recv_line(conn)
     header = json.loads(header_raw.decode("utf-8"))
@@ -107,19 +122,21 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, stage_root: Path, ke
         )
 
         resp = json.dumps({"exit": rc, "hevc_bytes": hevc_bytes, "csv_bytes": csv_bytes}) + "\n"
-        conn.sendall(resp.encode("utf-8"))
-        if hevc_bytes > 0:
-            send_file(conn, out_265)
-        if csv_bytes > 0:
-            send_file(conn, out_csv)
-
         confirmed = False
         try:
-            conn.settimeout(30.0)
+            conn.sendall(resp.encode("utf-8"))
+            if hevc_bytes > 0:
+                send_file(conn, out_265)
+            if csv_bytes > 0:
+                send_file(conn, out_csv)
+
+            conn.settimeout(300.0)
             ack = recv_line(conn).decode("utf-8", errors="replace").strip()
             confirmed = ack == "OK"
             if not confirmed:
                 print(f"[mvhevc_server] Client did not confirm OK (got {ack!r}); keeping {stage_dir}", flush=True)
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            print(f"[mvhevc_server] Client connection lost before transfer finished ({exc}); keeping {stage_dir}", flush=True)
         except Exception as exc:
             print(f"[mvhevc_server] No client OK confirmation ({exc}); keeping {stage_dir}", flush=True)
     finally:
