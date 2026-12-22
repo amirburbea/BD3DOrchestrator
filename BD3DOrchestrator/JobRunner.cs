@@ -338,7 +338,17 @@ public sealed class JobRunner(
         {
             if (processManager.StartShell(launcherCmd, projectFolder) is { } encodeProcess)
             {
-                encodeProcess.Dispose();
+                using (encodeProcess)
+                {
+                    using PeriodicTimer launchTimer = new(TimeSpan.FromMilliseconds(200), timeProvider);
+                    for (int attempt = 0; attempt < 25 && !encodeProcess.HasExited && !cancellationToken.IsCancellationRequested; attempt++)
+                    {
+                        if (!await launchTimer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+                        {
+                            break;
+                        }
+                    }
+                }
                 logger.Log("🎉 Pipeline complete! Encode is running in low CPU priority background window.");
                 return true;
             }

@@ -83,10 +83,10 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                                 }
                                 string existingDir = Path.GetDirectoryName(args[i + 1]) ?? string.Empty;
                                 string outputDir = existingDir.Length > 0
-                                    ? (string.Equals(Path.GetFileName(existingDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), cleanTitle, StringComparison.OrdinalIgnoreCase)
+                                    ? (string.Equals(Path.GetFileName(existingDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "output", StringComparison.OrdinalIgnoreCase)
                                         ? existingDir
-                                        : Path.Combine(existingDir, cleanTitle))
-                                    : cleanTitle;
+                                        : Path.Combine(existingDir, "output"))
+                                    : "output";
                                 string absoluteOutputDir = Path.IsPathRooted(outputDir)
                                     ? outputDir
                                     : Path.Combine(projectMkv3dDir, outputDir);
