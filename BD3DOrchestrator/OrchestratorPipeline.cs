@@ -221,6 +221,29 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         return scanned;
     }
 
+    /// <summary>
+    /// Replaces BD3D2MK3D's soft default <c>VerticalReduceBy2</c> (1/4-1/2-1/4 vertical blur) with
+    /// <c>Spline36Resize(..., 1920, 540)</c> for sharper Half-TAB encodes.
+    /// </summary>
+    public bool UpgradeHalfTabResizer(string projectMkv3dDir)
+    {
+        string avsFile = Path.Combine(projectMkv3dDir, "__ENCODE_3D_MOVIE.avs");
+        if (!fileSystem.FileExists(avsFile))
+        {
+            logger.Log($"[AVS Resize] File not found: {avsFile}");
+            return false;
+        }
+        string content = fileSystem.ReadAllText(avsFile);
+        string updated = HalfTabResizeRegex().Replace(content, "StackVertical(Spline36Resize($1, 1920, 540), Spline36Resize($2, 1920, 540))");
+        if (updated == content)
+        {
+            return false;
+        }
+        fileSystem.WriteAllText(avsFile, updated);
+        logger.Log("[AVS Resize] Replaced VerticalReduceBy2 with Spline36Resize(1920, 540) for Half-TAB.");
+        return true;
+    }
+
     public bool InjectAvsTweak(string projectMkv3dDir)
     {
         string avsFile = Path.Combine(projectMkv3dDir, "__ENCODE_3D_MOVIE.avs");
@@ -415,6 +438,9 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
 
     [GeneratedRegex(@"(<Name>ENCODER_SETTINGS</Name>\s*<String>)[\s\S]*?(</String>)", RegexOptions.IgnoreCase)]
     private static partial Regex EncoderSettingsTagRegex();
+
+    [GeneratedRegex(@"StackVertical\s*\(\s*VerticalReduceBy2\s*\(\s*(\w+)\s*\)\s*,\s*VerticalReduceBy2\s*\(\s*(\w+)\s*\)\s*\)", RegexOptions.IgnoreCase)]
+    private static partial Regex HalfTabResizeRegex();
 
     /// <summary>
     /// Rewrites a BD3D2MK3D project generated with <c>use_x265=1</c> and Full-TAB AVS to encode 8-bit MV-HEVC via

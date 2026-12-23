@@ -609,4 +609,35 @@ public sealed class OrchestratorPipelineTests
         string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
         await Assert.That(tags).Contains("x264 remote (192.168.64.1:5055)");
     }
+
+    [Test]
+    public async Task UpgradeHalfTabResizer_ReplacesVerticalReduceBy2WithSpline36Resize()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs", "StackVertical(VerticalReduceBy2(Left), VerticalReduceBy2(Right))\r\nAssumeFPS(\"ntsc_film\")\r\n");
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        bool changed = pipeline.UpgradeHalfTabResizer(ProjectDir);
+        bool changedAgain = pipeline.UpgradeHalfTabResizer(ProjectDir);
+
+        await Assert.That(changed).IsTrue();
+        await Assert.That(changedAgain).IsFalse();
+        string avs = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs");
+        await Assert.That(avs).Contains("StackVertical(Spline36Resize(Left, 1920, 540), Spline36Resize(Right, 1920, 540))");
+        await Assert.That(avs).DoesNotContain("VerticalReduceBy2");
+    }
+
+    [Test]
+    public async Task UpgradeHalfTabResizer_LeavesFullTabUntouched()
+    {
+        FakeFileSystem fs = new();
+        const string original = "StackVertical(Left, Right)\r\nAssumeFPS(\"ntsc_film\")\r\n";
+        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs", original);
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        bool changed = pipeline.UpgradeHalfTabResizer(ProjectDir);
+
+        await Assert.That(changed).IsFalse();
+        await Assert.That(fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs")).IsEqualTo(original);
+    }
 }
