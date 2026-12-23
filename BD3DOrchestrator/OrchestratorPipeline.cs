@@ -485,7 +485,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// <c>avs2yuv64.exe | x265_mv_x64.exe</c> (preserving BD3D2MK3D's exact <c>SelectEven</c>/<c>SelectOdd</c> eye order),
     /// and updates <c>__TAGS_3D.xml</c> + the video track name in <c>__MUX_3D_OPTIONS.json</c>.
     /// </summary>
-    public void PatchForMvHevc(string projectMkv3dDir, int crf, StereoStyle stereoStyle)
+    public void PatchForMvHevc(string projectMkv3dDir, decimal crf, StereoStyle stereoStyle)
     {
         string mvConfigPath = Path.Combine(projectMkv3dDir, "mv_config.cfg");
         fileSystem.WriteAllText(mvConfigPath, "--num-views 2\r\n--format 2\r\n--input -\r\n");
@@ -493,8 +493,9 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string avs2yuvExe = this.ResolveToolsetExecutable("avs2yuv64.exe");
         string x265MvExe = this.ResolveToolsetExecutable("x265_mv_x64.exe");
         string pluginsDir = Path.Combine(settings.ToolsetDirectory, "plugins64bit");
+        string formattedCrf = EncodeProfile.FormatCrf(crf);
         string flags = profile.Hevc.MvHevc.Flags
-            .Replace("{quality}", crf.ToString(CultureInfo.InvariantCulture));
+            .Replace("{quality}", formattedCrf);
         string remoteHost = settings.RemoteEncoderHost.Trim();
         bool useRemote = !string.IsNullOrEmpty(remoteHost);
         string encodeBlock;
@@ -520,7 +521,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                 $"\"{EscapeBatchArg(avs2yuvExe)}\" \"__ENCODE_3D_MOVIE.avs\" -o - | \"{EscapeBatchArg(x265MvExe)}\" --y4m --multiview-config \"mv_config.cfg\" {asmFlag}{flags} --csv \"x265_mv.csv\" --output \"MKV3D_3D.265\"";
             encoderLabel = "x265_mv_x64.exe (multiview)";
         }
-        string trackName = $"0:{stereoStyle.TrackPrefix} (HEVC 8-bit x265 CRF {crf})";
+        string trackName = $"0:{stereoStyle.TrackPrefix} (HEVC 8-bit x265 CRF {formattedCrf})";
 
         string encodeCmdPath = Path.Combine(projectMkv3dDir, "__ENCODE_3D.cmd");
         if (fileSystem.FileExists(encodeCmdPath))
@@ -800,7 +801,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// (which otherwise emit <c>dts=N/A</c> after <c>hevc_mp4toannexb</c> and cause a startup stall on CoreELEC 22).
     /// Call after <see cref="UpdateMuxJson"/> so all final audio/subtitle options are included.
     /// </summary>
-    public void PatchMuxForMvHevc(string projectMkv3dDir, int crf)
+    public void PatchMuxForMvHevc(string projectMkv3dDir, decimal crf)
     {
         string mp4boxExe = Path.Combine(settings.ToolsetDirectory, "gpac", "mp4box.exe");
         if (!fileSystem.FileExists(mp4boxExe))

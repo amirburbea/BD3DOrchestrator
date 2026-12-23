@@ -10,11 +10,11 @@ using System.Text.Json;
 namespace BD3DOrchestrator;
 
 public sealed record MvHevcProfile(
-    int Crf = 18,
-    string Flags = "--profile main --colorprim bt709 --transfer bt709 --colormatrix bt709 --range limited --preset medium --crf {quality} --no-weightp --min-keyint 1 --no-sao --deblock -2:-2 --rdoq-level 2 --psy-rdoq 6.0 --psy-rd 2.0 --aq-mode 1 --aq-strength 0.7 --no-cutree --qcomp 0.7 --repeat-headers --no-open-gop")
+    decimal Crf = 18.45m,
+    string Flags = "--profile main --colorprim bt709 --transfer bt709 --colormatrix bt709 --range limited --preset medium --crf {quality} --no-weightp --min-keyint 1 --no-sao --deblock -2:-2 --rdoq-level 2 --psy-rdoq 6.0 --psy-rd 2.0 --aq-mode 1 --aq-strength 0.7 --no-cutree --qcomp 0.7 --repeat-headers --no-open-gop --rskip 0 --pbratio 1.15")
 {
     /// <summary>One CRF step below <see cref="Crf"/>, never below 0.</summary>
-    public int ExtraQualityCrf => Math.Max(0, this.Crf - 1);
+    public decimal ExtraQualityCrf => Math.Max(0m, this.Crf - 1m);
 }
 
 public sealed record HevcProfile(MvHevcProfile MvHevc)
@@ -148,7 +148,7 @@ public sealed class EncodeProfile : IEncodeProfile
         {
             mvHevc = mvHevc with
             {
-                Crf = ReadInt(mvElem, nameof(MvHevcProfile.Crf), mvHevc.Crf),
+                Crf = ReadDecimal(mvElem, nameof(MvHevcProfile.Crf), mvHevc.Crf),
                 Flags = ReadString(mvElem, nameof(MvHevcProfile.Flags), mvHevc.Flags)
             };
         }
@@ -165,9 +165,9 @@ public sealed class EncodeProfile : IEncodeProfile
             }
         }
 
-        static int ReadInt(JsonElement obj, string name, int fallback)
+        static decimal ReadDecimal(JsonElement obj, string name, decimal fallback)
         {
-            return obj.TryGetProperty(name, out JsonElement elem) && elem.ValueKind is JsonValueKind.Number && elem.TryGetInt32(out int v) ? v : fallback;
+            return obj.TryGetProperty(name, out JsonElement elem) && elem.ValueKind is JsonValueKind.Number && elem.TryGetDecimal(out decimal v) ? v : fallback;
         }
 
         static string ReadString(JsonElement obj, string name, string fallback)

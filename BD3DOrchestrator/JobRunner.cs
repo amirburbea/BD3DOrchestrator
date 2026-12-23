@@ -105,7 +105,7 @@ public sealed class JobRunner(
         StereoStyle stereoStyle = job.StereoStyle;
         bool isMvHevc = stereoStyle.IsMvHevc;
         bool applyAvsTweak = job.ApplyAvsTweak;
-        int mvHevcCrf = job.UseExtraQuality ? profile.Hevc.MvHevc.ExtraQualityCrf : profile.Hevc.MvHevc.Crf;
+        decimal mvHevcCrf = job.UseExtraQuality ? profile.Hevc.MvHevc.ExtraQualityCrf : profile.Hevc.MvHevc.Crf;
         string stealPath = job.StealPath.Trim();
         bool stealAudio = !isMvHevc && !string.IsNullOrEmpty(stealPath) && job.StealAudio;
         bool stealSubtitles = !isMvHevc && !string.IsNullOrEmpty(stealPath) && job.StealSubtitles;
@@ -113,7 +113,7 @@ public sealed class JobRunner(
         decimal? crfOverride = null;
         if (isMvHevc)
         {
-            logger.Log($"[Profile] MV-HEVC 8-bit x265 multiview: CRF {mvHevcCrf} (Full-TAB -> avs2yuv64 | x265_mv_x64 -> MP4Box + ffmpeg block_lr MKV).");
+            logger.Log($"[Profile] MV-HEVC 8-bit x265 multiview: CRF {EncodeProfile.FormatCrf(mvHevcCrf)} (Full-TAB -> avs2yuv64 | x265_mv_x64 -> MP4Box + ffmpeg block_lr MKV).");
         }
         else if (job.UseExtraQuality)
         {
@@ -296,7 +296,7 @@ public sealed class JobRunner(
             string record = $"hash={profile.Hash}{Environment.NewLine}source={profile.SourcePath}{Environment.NewLine}stereo_style={stereoStyle}{Environment.NewLine}";
             if (isMvHevc)
             {
-                record += $"encoder=x265_mvhevc{Environment.NewLine}mvhevc_crf={mvHevcCrf}{Environment.NewLine}";
+                record += $"encoder=x265_mvhevc{Environment.NewLine}mvhevc_crf={EncodeProfile.FormatCrf(mvHevcCrf)}{Environment.NewLine}";
             }
             else if (crfOverride is { } recordedCrf)
             {

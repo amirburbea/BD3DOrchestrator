@@ -103,9 +103,27 @@ public sealed class StereoStyleTests
             }
             """);
         EncodeProfile profile = new(new() { ProfilePath = @"C:\app\profile.json" }, fs);
-        await Assert.That(profile.Hevc.MvHevc.Crf).IsEqualTo(18);
-        await Assert.That(profile.Hevc.MvHevc.ExtraQualityCrf).IsEqualTo(17);
+        await Assert.That(profile.Hevc.MvHevc.Crf).IsEqualTo(18m);
+        await Assert.That(profile.Hevc.MvHevc.ExtraQualityCrf).IsEqualTo(17m);
         await Assert.That(profile.Hevc.MvHevc.Flags).Contains("--no-weightp").And.Contains("--min-keyint 1");
+    }
+
+    [Test]
+    public async Task EncodeProfile_MvHevcDecimalCrf_PreservesPrecisionAndFlags()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\app\profile.json", """
+            {
+              "Hevc": {
+                "MvHevc": { "Crf": 18.45, "Flags": "--preset medium --crf {quality} --rskip 0 --pbratio 1.15" }
+              }
+            }
+            """);
+        EncodeProfile profile = new(new() { ProfilePath = @"C:\app\profile.json" }, fs);
+        await Assert.That(profile.Hevc.MvHevc.Crf).IsEqualTo(18.45m);
+        await Assert.That(profile.Hevc.MvHevc.ExtraQualityCrf).IsEqualTo(17.45m);
+        await Assert.That(EncodeProfile.FormatCrf(profile.Hevc.MvHevc.Crf)).IsEqualTo("18.45");
+        await Assert.That(profile.Hevc.MvHevc.Flags).Contains("--rskip 0").And.Contains("--pbratio 1.15");
     }
 
     [Test]

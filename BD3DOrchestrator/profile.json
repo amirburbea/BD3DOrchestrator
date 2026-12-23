@@ -8,8 +8,8 @@
   "FullResX264Level": "force 5.0",
   "Hevc": {
     "MvHevc": {
-      "Crf": 18,
-      "Flags": "--profile main --colorprim bt709 --transfer bt709 --colormatrix bt709 --range limited --preset medium --crf {quality} --no-weightp --min-keyint 1 --no-sao --deblock -2:-2 --rdoq-level 2 --psy-rdoq 6.0 --psy-rd 2.0 --aq-mode 1 --aq-strength 0.7 --no-cutree --qcomp 0.7 --repeat-headers --no-open-gop"
+      "Crf": 18.45,
+      "Flags": "--profile main --colorprim bt709 --transfer bt709 --colormatrix bt709 --range limited --preset medium --crf {quality} --no-weightp --min-keyint 1 --no-sao --deblock -2:-2 --rdoq-level 2 --psy-rdoq 6.0 --psy-rd 2.0 --aq-mode 1 --aq-strength 0.7 --no-cutree --qcomp 0.7 --repeat-headers --no-open-gop --rskip 0 --pbratio 1.15"
     }
   },
   // "half" and "stereomode" are not listed: each job sets them from its 3D Format (preselected by DefaultStereoStyle).

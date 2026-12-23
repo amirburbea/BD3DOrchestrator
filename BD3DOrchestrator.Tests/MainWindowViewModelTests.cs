@@ -58,7 +58,7 @@ public sealed class MainWindowViewModelTests
         vm.Job.StereoStyle = StereoStyle.MvHevc;
 
         await Assert.That(vm.IsExtraQualityAvailable).IsTrue();
-        await Assert.That(vm.ExtraQualityLabel).Contains("CRF 17 instead of 18");
+        await Assert.That(vm.ExtraQualityLabel).Contains("CRF 17.45 instead of 18.45");
     }
 
     [Test]

@@ -32,7 +32,7 @@ public sealed class JobEditorViewModel : ObservableObject
         {
             if (this.Job.StereoStyle.IsMvHevc)
             {
-                return $"Extra quality: encode at CRF {this._profile.Hevc.MvHevc.ExtraQualityCrf} instead of {this._profile.Hevc.MvHevc.Crf} (bigger file)";
+                return $"Extra quality: encode at CRF {EncodeProfile.FormatCrf(this._profile.Hevc.MvHevc.ExtraQualityCrf)} instead of {EncodeProfile.FormatCrf(this._profile.Hevc.MvHevc.Crf)} (bigger file)";
             }
             return this._profile is { Crf: { } crf, ExtraQualityCrf: { } extraQualityCrf }
                 ? $"Extra quality: encode at CRF {EncodeProfile.FormatCrf(extraQualityCrf)} instead of {EncodeProfile.FormatCrf(crf)} (bigger file)"
