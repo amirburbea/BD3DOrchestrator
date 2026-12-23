@@ -283,7 +283,7 @@ public sealed class JobRunner(
         {
             pipeline.PatchForMvHevc(projectFolder, mvHevcCrf, stereoStyle);
         }
-        else if (!string.IsNullOrWhiteSpace(settings.RemoteMvHevcHost))
+        else if (!string.IsNullOrWhiteSpace(settings.RemoteEncoderHost))
         {
             pipeline.PatchForRemoteX264(projectFolder);
         }

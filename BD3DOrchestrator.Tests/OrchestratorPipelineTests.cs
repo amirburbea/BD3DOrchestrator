@@ -536,7 +536,7 @@ public sealed class OrchestratorPipelineTests
             """);
         fs.AddFile(MuxJson, """["--output","Movie.3d.mvhevc.mkv","--track-name","0:3D","MKV3D_3D.265"]""");
         OrchestratorPipeline pipeline = new(
-            new() { ToolsetDirectory = @"C:\BD3D\toolset", FfmpegExecutable = @"C:\tools\ffmpeg.exe", RemoteMvHevcHost = "192.168.64.1", RemoteMvHevcPort = 5055 },
+            new() { ToolsetDirectory = @"C:\BD3D\toolset", FfmpegExecutable = @"C:\tools\ffmpeg.exe", RemoteEncoderHost = "192.168.64.1", RemoteEncoderPort = 5055 },
             new FakeEncodeProfile { OutputNameTemplate = "{title}.3d.tab.mkv", MkvTitleTemplate = "{title} (3D)" },
             new FakeMessageLogger(),
             fs,
@@ -585,7 +585,7 @@ public sealed class OrchestratorPipelineTests
             </Tags>
             """);
         OrchestratorPipeline pipeline = new(
-            new() { ToolsetDirectory = @"C:\BD3D\toolset", FfmpegExecutable = @"C:\tools\ffmpeg.exe", RemoteMvHevcHost = "192.168.64.1", RemoteMvHevcPort = 5055 },
+            new() { ToolsetDirectory = @"C:\BD3D\toolset", FfmpegExecutable = @"C:\tools\ffmpeg.exe", RemoteEncoderHost = "192.168.64.1", RemoteEncoderPort = 5055 },
             new FakeEncodeProfile { OutputNameTemplate = "{title}.3d.tab.mkv", MkvTitleTemplate = "{title} (3D)" },
             new FakeMessageLogger(),
             fs,

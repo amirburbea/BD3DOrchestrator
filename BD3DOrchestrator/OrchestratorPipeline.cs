@@ -431,13 +431,13 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string pluginsDir = Path.Combine(settings.ToolsetDirectory, "plugins64bit");
         string flags = profile.Hevc.MvHevc.Flags
             .Replace("{quality}", crf.ToString(CultureInfo.InvariantCulture));
-        string remoteHost = settings.RemoteMvHevcHost.Trim();
+        string remoteHost = settings.RemoteEncoderHost.Trim();
         bool useRemote = !string.IsNullOrEmpty(remoteHost);
         string encodeBlock;
         string encoderLabel;
         if (useRemote)
         {
-            int remotePort = settings.RemoteMvHevcPort > 0 ? settings.RemoteMvHevcPort : 5055;
+            int remotePort = settings.RemoteEncoderPort > 0 ? settings.RemoteEncoderPort : 5055;
             string jobName = Path.GetFileName(Path.GetDirectoryName(projectMkv3dDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? projectMkv3dDir);
             string remoteScriptPath = Path.Combine(projectMkv3dDir, "remote_mvhevc.ps1");
             fileSystem.WriteAllText(remoteScriptPath, BuildRemoteMvHevcScript(remoteHost, remotePort, avs2yuvExe, flags, jobName));
@@ -467,7 +467,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             {
                 fileSystem.WriteAllText(encodeCmdPath, patchedCmd);
                 logger.Log(useRemote
-                    ? $"[MV-HEVC] Rewrote __ENCODE_3D.cmd for remote MV-HEVC encode on {remoteHost}:{(settings.RemoteMvHevcPort > 0 ? settings.RemoteMvHevcPort : 5055)} (CRF {crf})."
+                    ? $"[MV-HEVC] Rewrote __ENCODE_3D.cmd for remote MV-HEVC encode on {remoteHost}:{(settings.RemoteEncoderPort > 0 ? settings.RemoteEncoderPort : 5055)} (CRF {crf})."
                     : $"[MV-HEVC] Rewrote __ENCODE_3D.cmd for 8-bit x265 multiview (CRF {crf}, --no-weightp, --min-keyint 1).");
             }
             else
@@ -500,7 +500,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// </summary>
     public void PatchForRemoteX264(string projectMkv3dDir)
     {
-        string remoteHost = settings.RemoteMvHevcHost.Trim();
+        string remoteHost = settings.RemoteEncoderHost.Trim();
         if (string.IsNullOrEmpty(remoteHost))
         {
             return;
@@ -542,7 +542,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             qpfileText = fileSystem.ReadAllText(qpPath);
         }
 
-        int remotePort = settings.RemoteMvHevcPort > 0 ? settings.RemoteMvHevcPort : 5055;
+        int remotePort = settings.RemoteEncoderPort > 0 ? settings.RemoteEncoderPort : 5055;
         string avs2yuvExe = this.ResolveToolsetExecutable("avs2yuv64.exe");
         string pluginsDir = Path.Combine(settings.ToolsetDirectory, "plugins64bit");
         string jobName = Path.GetFileName(Path.GetDirectoryName(projectMkv3dDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? projectMkv3dDir);

@@ -56,8 +56,8 @@ tail -n 20 ~/Movies/mvhevc_stage/server.log
 - Recommended VM sizing (tested on 10-core / 16 GB M5 Air): **2 vCPUs**, **6 GB RAM** (limits Windows background tasks from starving `x265_mv`; Y4M decoding uses ~0.7–1.4 cores).
 - Add to `%LOCALAPPDATA%\BD3DOrchestrator\appsettings.local.json`:
   ```json
-  "RemoteMvHevcHost": "192.168.64.1",
-  "RemoteMvHevcPort": 5055
+  "RemoteEncoderHost": "192.168.64.1",
+  "RemoteEncoderPort": 5055
   ```
 - Launch via `Launch-BD3DOrchestrator.cmd`.
 
