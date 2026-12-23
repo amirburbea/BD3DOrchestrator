@@ -162,15 +162,15 @@ public sealed class EncodeProfileTests
     }
 
     [Test]
-    public async Task Crf_OfTheShippedProfile_Is18()
+    public async Task Crf_OfTheShippedProfile_Is19()
     {
         FakeFileSystem fs = new();
         string shipped = System.IO.File.ReadAllText(System.IO.Path.Combine(System.AppContext.BaseDirectory, "profile.json"));
         fs.AddFile(@"C:\app\profile.json", shipped);
         IEncodeProfile profile = new EncodeProfile(new() { ProfilePath = @"C:\app\profile.json" }, fs);
 
-        await Assert.That(profile.Crf).IsEqualTo(18m);
-        await Assert.That(profile.ExtraQualityCrf).IsEqualTo(17m);
+        await Assert.That(profile.Crf).IsEqualTo(19m);
+        await Assert.That(profile.ExtraQualityCrf).IsEqualTo(18m);
     }
 
     [Test]
