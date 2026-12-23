@@ -615,6 +615,7 @@ public sealed class OrchestratorPipelineTests
     {
         FakeFileSystem fs = new();
         fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs", "StackVertical(VerticalReduceBy2(Left), VerticalReduceBy2(Right))\r\nAssumeFPS(\"ntsc_film\")\r\n");
+        fs.AddFile(@"P:\Proj\MKV3D\__TAGS_3D.xml", "<Tags>\r\n  <Tag>\r\n    <Simple><Name>ENCODER</Name><String>x264</String></Simple>\r\n  </Tag>\r\n</Tags>\r\n");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
         bool changed = pipeline.UpgradeHalfResResizer(ProjectDir);
@@ -625,6 +626,9 @@ public sealed class OrchestratorPipelineTests
         string avs = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs");
         await Assert.That(avs).Contains("StackVertical(Spline36Resize(Left, 1920, 540), Spline36Resize(Right, 1920, 540))");
         await Assert.That(avs).DoesNotContain("VerticalReduceBy2");
+        string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
+        await Assert.That(tags).Contains("<Name>AVS_RESIZER</Name>");
+        await Assert.That(tags).Contains("<String>Spline36Resize(1920, 540)</String>");
     }
 
     [Test]
@@ -632,6 +636,7 @@ public sealed class OrchestratorPipelineTests
     {
         FakeFileSystem fs = new();
         fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs", "StackHorizontal(HorizontalReduceBy2(Left), HorizontalReduceBy2(Right))\r\nAssumeFPS(\"ntsc_film\")\r\n");
+        fs.AddFile(@"P:\Proj\MKV3D\__TAGS_3D.xml", "<Tags>\r\n  <Tag>\r\n    <Simple><Name>ENCODER</Name><String>x264</String></Simple>\r\n  </Tag>\r\n</Tags>\r\n");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
         bool changed = pipeline.UpgradeHalfResResizer(ProjectDir);
@@ -642,6 +647,9 @@ public sealed class OrchestratorPipelineTests
         string avs = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs");
         await Assert.That(avs).Contains("StackHorizontal(Spline36Resize(Left, 960, 1080), Spline36Resize(Right, 960, 1080))");
         await Assert.That(avs).DoesNotContain("HorizontalReduceBy2");
+        string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
+        await Assert.That(tags).Contains("<Name>AVS_RESIZER</Name>");
+        await Assert.That(tags).Contains("<String>Spline36Resize(960, 1080)</String>");
     }
 
     [Test]

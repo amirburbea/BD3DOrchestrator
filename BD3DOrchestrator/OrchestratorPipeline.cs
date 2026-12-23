@@ -236,10 +236,12 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string content = fileSystem.ReadAllText(avsFile);
         string updated = HalfTabResizeRegex().Replace(content, "StackVertical(Spline36Resize($1, 1920, 540), Spline36Resize($2, 1920, 540))");
         string label = "Half-TAB (1920x540)";
+        string resizerTag = "Spline36Resize(1920, 540)";
         if (updated == content)
         {
             updated = HalfSbsResizeRegex().Replace(content, "StackHorizontal(Spline36Resize($1, 960, 1080), Spline36Resize($2, 960, 1080))");
             label = "Half-SBS (960x1080)";
+            resizerTag = "Spline36Resize(960, 1080)";
         }
         if (updated == content)
         {
@@ -247,7 +249,34 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         }
         fileSystem.WriteAllText(avsFile, updated);
         logger.Log($"[AVS Resize] Replaced ReduceBy2 with Spline36Resize for {label}.");
+        this.StampAvsResizerTag(projectMkv3dDir, resizerTag);
         return true;
+    }
+
+    private void StampAvsResizerTag(string projectMkv3dDir, string resizerValue)
+    {
+        foreach (string tagsName in _tags3DFiles)
+        {
+            string tagsPath = Path.Combine(projectMkv3dDir, tagsName);
+            if (!fileSystem.FileExists(tagsPath))
+            {
+                continue;
+            }
+            string xml = fileSystem.ReadAllText(tagsPath);
+            if (xml.Contains("<Name>AVS_RESIZER</Name>", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            int insertAt = xml.LastIndexOf("</Tag>", StringComparison.OrdinalIgnoreCase);
+            if (insertAt < 0)
+            {
+                continue;
+            }
+            string escaped = System.Security.SecurityElement.Escape(resizerValue) ?? resizerValue;
+            string entry = $"    <Simple>\r\n      <Name>AVS_RESIZER</Name>\r\n      <String>{escaped}</String>\r\n    </Simple>\r\n  ";
+            fileSystem.WriteAllText(tagsPath, xml.Insert(insertAt, entry));
+            logger.Log($"[AVS Resize] Stamped AVS_RESIZER={resizerValue} in {tagsName}.");
+        }
     }
 
     public bool InjectAvsTweak(string projectMkv3dDir)
