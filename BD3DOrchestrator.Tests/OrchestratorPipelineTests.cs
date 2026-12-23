@@ -556,9 +556,57 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(remoteScript).Contains("x265_mv.csv");
         await Assert.That(remoteScript).Contains("aborting so truncated output is never muxed");
         await Assert.That(remoteScript).Contains("Frame count mismatch");
-        await Assert.That(remoteScript).Contains("OK`n");
+        await Assert.That(remoteScript).Contains("ack_token");
 
         string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
         await Assert.That(tags).Contains("x265_mv remote (192.168.64.1:5055)");
+    }
+
+    [Test]
+    public async Task PatchForRemoteX264_WritesRemoteScriptAndStripsOutputQpfileFramesFps()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"C:\BD3D\toolset\avs2yuv64.exe", "");
+        fs.AddFile(@"P:\Proj\MKV3D\chapters_3D.qpfile", "0 I\n1000 I\n");
+        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D.cmd", """
+            @echo off
+            @echo on
+            "C:\tools\x264_x64.exe" --output-depth 8 ^
+              --crf 18 --preset slow --no-fast-pskip ^
+              --qpfile chapters_3D.qpfile --frames 12345 --fps 24000/1001 ^
+              --output "MKV3D_3D.264" "__ENCODE_3D_MOVIE.avs"
+            @echo off
+            """);
+        fs.AddFile(@"P:\Proj\MKV3D\__TAGS_3D.xml", """
+            <Tags>
+              <Tag>
+                <Simple><Name>ENCODER</Name><String>x264_x64.exe</String></Simple>
+              </Tag>
+            </Tags>
+            """);
+        OrchestratorPipeline pipeline = new(
+            new() { ToolsetDirectory = @"C:\BD3D\toolset", FfmpegExecutable = @"C:\tools\ffmpeg.exe", RemoteMvHevcHost = "192.168.64.1", RemoteMvHevcPort = 5055 },
+            new FakeEncodeProfile { OutputNameTemplate = "{title}.3d.tab.mkv", MkvTitleTemplate = "{title} (3D)" },
+            new FakeMessageLogger(),
+            fs,
+            new FakeProcessRunner());
+
+        pipeline.PatchForRemoteX264(ProjectDir);
+
+        string encodeCmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
+        await Assert.That(encodeCmd).Contains("remote_x264.ps1");
+        await Assert.That(encodeCmd).DoesNotContain("x264_x64.exe");
+
+        string remoteScript = fs.ReadAllText(@"P:\Proj\MKV3D\remote_x264.ps1");
+        await Assert.That(remoteScript).Contains("192.168.64.1");
+        await Assert.That(remoteScript).Contains("\"codec\":\"x264\"");
+        await Assert.That(remoteScript).Contains("--no-fast-pskip");
+        await Assert.That(remoteScript).Contains("0 I\\n1000 I");
+        await Assert.That(remoteScript).Contains("MKV3D_3D.264");
+        await Assert.That(remoteScript).DoesNotContain("--frames 12345");
+        await Assert.That(remoteScript).DoesNotContain("--fps 24000/1001");
+
+        string tags = fs.ReadAllText(@"P:\Proj\MKV3D\__TAGS_3D.xml");
+        await Assert.That(tags).Contains("x264 remote (192.168.64.1:5055)");
     }
 }
