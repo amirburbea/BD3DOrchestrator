@@ -2,6 +2,7 @@
 """Persistent single-TCP encoder server for UTM Windows ARM64 -> native macOS ARM64 (x265_mv / x264)."""
 import argparse
 import json
+import os
 import re
 import secrets
 import shlex
@@ -17,6 +18,28 @@ from typing import Dict
 CHUNK = 4 * 1024 * 1024
 X264_ENCODED_RE = re.compile(r"encoded\s+(\d+)\s+frames", re.IGNORECASE)
 PENDING_ACKS: Dict[str, Path] = {}
+ACK_CAFFEINATE: Dict[str, subprocess.Popen] = {}
+ACK_CAFFEINATE_SECONDS = 300
+
+
+def start_caffeinate(timeout_s: int = 0) -> subprocess.Popen:
+    args = ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())]
+    if timeout_s > 0:
+        args += ["-t", str(timeout_s)]
+    return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def stop_caffeinate(proc) -> None:
+    if proc is None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=2)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
 
 
 def recv_line(sock: socket.socket) -> bytes:
@@ -77,6 +100,7 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, x264_bin: str, stage
     header = json.loads(header_raw.decode("utf-8"))
     ack_token = header.get("ack")
     if isinstance(ack_token, str) and ack_token:
+        stop_caffeinate(ACK_CAFFEINATE.pop(ack_token, None))
         target = PENDING_ACKS.pop(ack_token, None)
         if target is not None and target.exists():
             shutil.rmtree(target, ignore_errors=True)
@@ -111,7 +135,6 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, x264_bin: str, stage
             qp_path.write_text(qpfile_text, encoding="utf-8")
             qpfile_args = ["--qpfile", str(qp_path)]
         cmd = [
-            "/usr/bin/caffeinate", "-i",
             x264_bin,
             "--demuxer", "y4m",
             *flags,
@@ -126,7 +149,6 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, x264_bin: str, stage
         out_video = stage_dir / "MKV3D_3D.265"
         out_csv = stage_dir / "x265_mv.csv"
         cmd = [
-            "/usr/bin/caffeinate", "-i",
             x265_bin,
             "--y4m",
             "--multiview-config", str(mv_cfg),
@@ -148,7 +170,9 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, x264_bin: str, stage
     view = memoryview(buf)
     rc = 1
     ack_token = ""
+    caffeinate_proc = None
     try:
+        caffeinate_proc = start_caffeinate()
         with log_file.open("wb") as lf:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=lf, stderr=subprocess.STDOUT)
             assert proc.stdin is not None
@@ -199,10 +223,12 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, x264_bin: str, stage
                 send_file(conn, out_csv)
             if not keep and rc == 0:
                 PENDING_ACKS[ack_token] = stage_dir
+                ACK_CAFFEINATE[ack_token] = start_caffeinate(ACK_CAFFEINATE_SECONDS)
                 print(f"[encode_server] Sent output; awaiting ACK token {ack_token[:8]}... before cleanup", flush=True)
         except (BrokenPipeError, ConnectionResetError, OSError) as exc:
             print(f"[encode_server] Client connection lost before transfer finished ({exc}); keeping {stage_dir}", flush=True)
     finally:
+        stop_caffeinate(caffeinate_proc)
         conn.close()
         if not keep and rc == 0 and ack_token in PENDING_ACKS:
             pass
