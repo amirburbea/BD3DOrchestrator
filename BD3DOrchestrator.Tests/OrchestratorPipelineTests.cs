@@ -611,14 +611,14 @@ public sealed class OrchestratorPipelineTests
     }
 
     [Test]
-    public async Task UpgradeHalfTabResizer_ReplacesVerticalReduceBy2WithSpline36Resize()
+    public async Task UpgradeHalfResResizer_ReplacesVerticalReduceBy2WithSpline36Resize()
     {
         FakeFileSystem fs = new();
         fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs", "StackVertical(VerticalReduceBy2(Left), VerticalReduceBy2(Right))\r\nAssumeFPS(\"ntsc_film\")\r\n");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        bool changed = pipeline.UpgradeHalfTabResizer(ProjectDir);
-        bool changedAgain = pipeline.UpgradeHalfTabResizer(ProjectDir);
+        bool changed = pipeline.UpgradeHalfResResizer(ProjectDir);
+        bool changedAgain = pipeline.UpgradeHalfResResizer(ProjectDir);
 
         await Assert.That(changed).IsTrue();
         await Assert.That(changedAgain).IsFalse();
@@ -628,14 +628,31 @@ public sealed class OrchestratorPipelineTests
     }
 
     [Test]
-    public async Task UpgradeHalfTabResizer_LeavesFullTabUntouched()
+    public async Task UpgradeHalfResResizer_ReplacesHorizontalReduceBy2WithSpline36Resize()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs", "StackHorizontal(HorizontalReduceBy2(Left), HorizontalReduceBy2(Right))\r\nAssumeFPS(\"ntsc_film\")\r\n");
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        bool changed = pipeline.UpgradeHalfResResizer(ProjectDir);
+        bool changedAgain = pipeline.UpgradeHalfResResizer(ProjectDir);
+
+        await Assert.That(changed).IsTrue();
+        await Assert.That(changedAgain).IsFalse();
+        string avs = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs");
+        await Assert.That(avs).Contains("StackHorizontal(Spline36Resize(Left, 960, 1080), Spline36Resize(Right, 960, 1080))");
+        await Assert.That(avs).DoesNotContain("HorizontalReduceBy2");
+    }
+
+    [Test]
+    public async Task UpgradeHalfResResizer_LeavesFullTabUntouched()
     {
         FakeFileSystem fs = new();
         const string original = "StackVertical(Left, Right)\r\nAssumeFPS(\"ntsc_film\")\r\n";
         fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs", original);
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
-        bool changed = pipeline.UpgradeHalfTabResizer(ProjectDir);
+        bool changed = pipeline.UpgradeHalfResResizer(ProjectDir);
 
         await Assert.That(changed).IsFalse();
         await Assert.That(fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D_MOVIE.avs")).IsEqualTo(original);

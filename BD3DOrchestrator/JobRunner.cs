@@ -279,9 +279,9 @@ public sealed class JobRunner(
             }
         }
         pipeline.ApplyOutputNaming(projectFolder, titleToUse, stereoStyle);
-        if (stereoStyle == StereoStyle.HalfTab)
+        if (stereoStyle is StereoStyle.HalfTab or StereoStyle.HalfSbs)
         {
-            pipeline.UpgradeHalfTabResizer(projectFolder);
+            pipeline.UpgradeHalfResResizer(projectFolder);
         }
         if (isMvHevc)
         {

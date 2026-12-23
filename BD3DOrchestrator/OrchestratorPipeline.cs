@@ -222,10 +222,10 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     }
 
     /// <summary>
-    /// Replaces BD3D2MK3D's soft default <c>VerticalReduceBy2</c> (1/4-1/2-1/4 vertical blur) with
-    /// <c>Spline36Resize(..., 1920, 540)</c> for sharper Half-TAB encodes.
+    /// Replaces BD3D2MK3D's soft default <c>VerticalReduceBy2</c> / <c>HorizontalReduceBy2</c> (1/4-1/2-1/4 blur)
+    /// with <c>Spline36Resize</c> for sharper Half-TAB (1920x540 per eye) and Half-SBS (960x1080 per eye) encodes.
     /// </summary>
-    public bool UpgradeHalfTabResizer(string projectMkv3dDir)
+    public bool UpgradeHalfResResizer(string projectMkv3dDir)
     {
         string avsFile = Path.Combine(projectMkv3dDir, "__ENCODE_3D_MOVIE.avs");
         if (!fileSystem.FileExists(avsFile))
@@ -235,12 +235,18 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         }
         string content = fileSystem.ReadAllText(avsFile);
         string updated = HalfTabResizeRegex().Replace(content, "StackVertical(Spline36Resize($1, 1920, 540), Spline36Resize($2, 1920, 540))");
+        string label = "Half-TAB (1920x540)";
+        if (updated == content)
+        {
+            updated = HalfSbsResizeRegex().Replace(content, "StackHorizontal(Spline36Resize($1, 960, 1080), Spline36Resize($2, 960, 1080))");
+            label = "Half-SBS (960x1080)";
+        }
         if (updated == content)
         {
             return false;
         }
         fileSystem.WriteAllText(avsFile, updated);
-        logger.Log("[AVS Resize] Replaced VerticalReduceBy2 with Spline36Resize(1920, 540) for Half-TAB.");
+        logger.Log($"[AVS Resize] Replaced ReduceBy2 with Spline36Resize for {label}.");
         return true;
     }
 
@@ -441,6 +447,9 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
 
     [GeneratedRegex(@"StackVertical\s*\(\s*VerticalReduceBy2\s*\(\s*(\w+)\s*\)\s*,\s*VerticalReduceBy2\s*\(\s*(\w+)\s*\)\s*\)", RegexOptions.IgnoreCase)]
     private static partial Regex HalfTabResizeRegex();
+
+    [GeneratedRegex(@"StackHorizontal\s*\(\s*HorizontalReduceBy2\s*\(\s*(\w+)\s*\)\s*,\s*HorizontalReduceBy2\s*\(\s*(\w+)\s*\)\s*\)", RegexOptions.IgnoreCase)]
+    private static partial Regex HalfSbsResizeRegex();
 
     /// <summary>
     /// Rewrites a BD3D2MK3D project generated with <c>use_x265=1</c> and Full-TAB AVS to encode 8-bit MV-HEVC via
