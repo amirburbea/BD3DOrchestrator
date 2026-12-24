@@ -648,6 +648,17 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     private static string BuildRemoteMvHevcScript(string host, int port, string avs2yuvExe, string flags, string jobName)
         => BuildRemoteEncodeScript(host, port, avs2yuvExe, "x265_mv", flags, jobName, qpfile: null);
 
+    private static readonly Lazy<string> _remoteEncodeTemplate = new(LoadRemoteEncodeTemplate);
+
+    private static string LoadRemoteEncodeTemplate()
+    {
+        const string resourceName = "BD3DOrchestrator.Templates.remote_encode.ps1";
+        using Stream stream = typeof(OrchestratorPipeline).Assembly.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"Missing embedded resource: {resourceName}");
+        using StreamReader reader = new(stream, System.Text.Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
     private static string BuildRemoteEncodeScript(string host, int port, string avs2yuvExe, string codec, string flags, string jobName, string? qpfile)
     {
         bool isX264 = codec.Equals("x264", StringComparison.OrdinalIgnoreCase);
@@ -661,143 +672,15 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string logFile = isX264 ? "remote_x264.log" : "remote_mvhevc.log";
         string tag = isX264 ? "[Remote x264]" : "[Remote MV-HEVC]";
         string encName = isX264 ? "x264" : "x265_mv";
-        return $$"""
-            $ErrorActionPreference = 'Stop'
-            $remoteHost = '{{psHost}}'
-            $remotePort = {{port}}
-            $avs2yuvExe = '{{psExe}}'
-            $headerLine = '{{psHeader}}' + "`n"
-            $workdir = (Get-Location).Path
-
-            function Read-ExactBytes($stream, [long]$count, [string]$outPath) {
-                $fs = [IO.File]::Create($outPath)
-                $buf = New-Object byte[] (4MB)
-                [long]$remaining = $count
-                try {
-                    while ($remaining -gt 0) {
-                        $toRead = [int][Math]::Min([long]$buf.Length, [long]$remaining)
-                        $n = $stream.Read($buf, 0, $toRead)
-                        if ($n -le 0) { throw "Unexpected EOF receiving $outPath ($remaining bytes remaining)" }
-                        $fs.Write($buf, 0, $n)
-                        $remaining -= $n
-                    }
-                } finally {
-                    $fs.Close()
-                }
-            }
-
-            $logPath = Join-Path $workdir '{{logFile}}'
-            function Log-Msg([string]$msg) {
-                $line = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $msg"
-                Write-Host $msg
-                Add-Content -Path $logPath -Value $line -Encoding UTF8
-            }
-
-            try {
-                Log-Msg "{{tag}} Connecting to ${remoteHost}:${remotePort}..."
-                $tcp = [Net.Sockets.TcpClient]::new($remoteHost, $remotePort)
-                $tcp.SendBufferSize = 4MB
-                $tcp.ReceiveBufferSize = 4MB
-                $tcp.Client.SetSocketOption([Net.Sockets.SocketOptionLevel]::Socket, [Net.Sockets.SocketOptionName]::KeepAlive, $true)
-                $net = $tcp.GetStream()
-
-                $headerBytes = [Text.Encoding]::UTF8.GetBytes($headerLine)
-                $net.Write($headerBytes, 0, $headerBytes.Length)
-                $net.Flush()
-
-                Log-Msg "{{tag}} Streaming Y4M from avs2yuv64..."
-                $psi = [Diagnostics.ProcessStartInfo]::new($avs2yuvExe, "`"$workdir\__ENCODE_3D_MOVIE.avs`" -o -")
-                $psi.WorkingDirectory = $workdir
-                $psi.UseShellExecute = $false
-                $psi.RedirectStandardOutput = $true
-                $psi.RedirectStandardError = $true
-                $proc = [Diagnostics.Process]::Start($psi)
-
-                $stderrTask = $proc.StandardError.ReadToEndAsync()
-                $proc.StandardOutput.BaseStream.CopyTo($net, 4MB)
-                $net.Flush()
-                Log-Msg "{{tag}} Y4M CopyTo complete; shutting down send side."
-                $tcp.Client.Shutdown([Net.Sockets.SocketShutdown]::Send)
-                $proc.WaitForExit()
-                $avsStderr = $stderrTask.GetAwaiter().GetResult()
-                if ($avsStderr) { Log-Msg $avsStderr.Trim() }
-                Log-Msg "{{tag}} avs2yuv64 exited with code $($proc.ExitCode)."
-                if ($proc.ExitCode -ne 0) {
-                    throw "avs2yuv64 exited with code $($proc.ExitCode); aborting so truncated output is never muxed."
-                }
-                $expectedFrames = $null
-                if ($avsStderr -match '(\d+)\s+frames') {
-                    $expectedFrames = [int]$Matches[1]
-                }
-
-                Log-Msg "{{tag}} Waiting for remote {{encName}} to finish..."
-                $respBuf = New-Object IO.MemoryStream
-                while ($true) {
-                    $b = $net.ReadByte()
-                    if ($b -lt 0) { throw "Remote host closed connection before sending status" }
-                    if ($b -eq 10) { break }
-                    $respBuf.WriteByte([byte]$b)
-                }
-                $resp = [Text.Encoding]::UTF8.GetString($respBuf.ToArray()) | ConvertFrom-Json
-                [long]$outBytes = if ($null -ne $resp.output_bytes) { [long]$resp.output_bytes } else { [long]$resp.hevc_bytes }
-                Log-Msg "{{tag}} Remote exit=$($resp.exit), out=$outBytes bytes, csv=$($resp.csv_bytes) bytes"
-
-                $outPath = Join-Path $workdir '{{outFile}}'
-                $csvPath = Join-Path $workdir 'x265_mv.csv'
-                if ($outBytes -gt 0) {
-                    Read-ExactBytes $net $outBytes $outPath
-                }
-                if ($resp.csv_bytes -gt 0) {
-                    Read-ExactBytes $net ([long]$resp.csv_bytes) $csvPath
-                }
-
-                if ([int]$resp.exit -ne 0) {
-                    throw "Remote {{encName}} exited with code $($resp.exit)"
-                }
-                if ($null -ne $expectedFrames) {
-                    if ($null -ne $resp.encoded_frames) {
-                        $encodedFrames = [int]$resp.encoded_frames
-                        if ($encodedFrames -ne $expectedFrames) {
-                            throw "Frame count mismatch: avs2yuv reported $expectedFrames, {{encName}} encoded $encodedFrames."
-                        }
-                        Log-Msg "{{tag}} Verified exact frame count: $encodedFrames frames."
-                    } elseif (Test-Path $csvPath) {
-                        $rows = Import-Csv $csvPath
-                        if ($rows -and $rows.Count -gt 0) {
-                            $row = $rows[0]
-                            $iCount = 0; $pCount = 0; $bCount = 0
-                            [int]::TryParse("$($row.'I count')".Trim(), [ref]$iCount) | Out-Null
-                            [int]::TryParse("$($row.'P count')".Trim(), [ref]$pCount) | Out-Null
-                            [int]::TryParse("$($row.'B count')".Trim(), [ref]$bCount) | Out-Null
-                            $encodedFrames = $iCount + $pCount + $bCount
-                            if ($encodedFrames -ne $expectedFrames) {
-                                throw "Frame count mismatch: avs2yuv reported $expectedFrames, {{encName}} CSV encoded $encodedFrames."
-                            }
-                            Log-Msg "{{tag}} Verified exact frame count: $encodedFrames frames."
-                        }
-                    }
-                }
-
-                $net.Close()
-                $tcp.Close()
-
-                if ($resp.ack_token) {
-                    $ackTcp = [Net.Sockets.TcpClient]::new($remoteHost, $remotePort)
-                    $ackNet = $ackTcp.GetStream()
-                    $ackLine = (@{ ack = "$($resp.ack_token)" } | ConvertTo-Json -Compress) + "`n"
-                    $ackBytes = [Text.Encoding]::UTF8.GetBytes($ackLine)
-                    $ackNet.Write($ackBytes, 0, $ackBytes.Length)
-                    $ackNet.Flush()
-                    $ackNet.Close()
-                    $ackTcp.Close()
-                    Log-Msg "{{tag}} Sent OK ACK token."
-                }
-                exit 0
-            } catch {
-                Log-Msg "{{tag}} ERROR: $_"
-                throw
-            }
-            """;
+        return _remoteEncodeTemplate.Value
+            .Replace("{{REMOTE_HOST}}", psHost, StringComparison.Ordinal)
+            .Replace("{{REMOTE_PORT}}", port.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{AVS2YUV_EXE}}", psExe, StringComparison.Ordinal)
+            .Replace("{{HEADER_JSON}}", psHeader, StringComparison.Ordinal)
+            .Replace("{{OUT_FILE}}", outFile, StringComparison.Ordinal)
+            .Replace("{{LOG_FILE}}", logFile, StringComparison.Ordinal)
+            .Replace("{{TAG}}", tag, StringComparison.Ordinal)
+            .Replace("{{ENC_NAME}}", encName, StringComparison.Ordinal);
     }
 
     /// <summary>

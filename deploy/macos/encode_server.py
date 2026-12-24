@@ -11,15 +11,23 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Dict
 
 CHUNK = 4 * 1024 * 1024
 X264_ENCODED_RE = re.compile(r"encoded\s+(\d+)\s+frames", re.IGNORECASE)
+X265_PROGRESS_RE = re.compile(r"(\d+)\s+frames:\s+([\d.]+)\s+fps,\s+([\d.]+)\s+kb/s")
+X264_PROGRESS_RE = re.compile(
+    r"(?:\[\s*([\d.]+)%\]\s+)?(\d+)/(\d+)\s+frames,\s+([\d.]+)\s+fps,\s+([\d.]+)\s+kb/s(?:,\s+eta\s+([\d:]+))?"
+)
 PENDING_ACKS: Dict[str, Path] = {}
 ACK_CAFFEINATE: Dict[str, subprocess.Popen] = {}
 ACK_CAFFEINATE_SECONDS = 300
+ENCODE_LOCK = threading.Lock()
+STATUS_LOCK = threading.Lock()
+CURRENT_STATUS: Dict = {"state": "idle"}
 
 
 def start_caffeinate(timeout_s: int = 0) -> subprocess.Popen:
@@ -93,11 +101,75 @@ def parse_x264_encoded_frames(log_file: Path):
     return int(m.group(1)) if m else None
 
 
+def read_log_tail(log_file: Path, max_bytes: int = 2048) -> str:
+    if not log_file.exists():
+        return ""
+    try:
+        with log_file.open("rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            if size > max_bytes:
+                f.seek(size - max_bytes)
+            else:
+                f.seek(0)
+            return f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def get_status_snapshot() -> Dict:
+    with STATUS_LOCK:
+        snap = dict(CURRENT_STATUS)
+    if snap.get("state") != "encoding":
+        return snap
+    log_path = snap.pop("_log_file", None)
+    out_path = snap.pop("_out_video", None)
+    t0 = snap.pop("_t0", None)
+    if isinstance(t0, float):
+        snap["elapsed_s"] = round(time.monotonic() - t0, 1)
+    if isinstance(out_path, Path) and out_path.exists():
+        try:
+            snap["output_bytes"] = out_path.stat().st_size
+        except OSError:
+            pass
+    if isinstance(log_path, Path):
+        tail = read_log_tail(log_path).replace("\r", "\n")
+        codec = snap.get("codec", "x265_mv")
+        if codec == "x264":
+            matches = list(X264_PROGRESS_RE.finditer(tail))
+            if matches:
+                m = matches[-1]
+                if m.group(1):
+                    snap["pct"] = float(m.group(1))
+                snap["frames"] = int(m.group(2))
+                snap["total_frames"] = int(m.group(3))
+                snap["fps"] = float(m.group(4))
+                snap["kbps"] = float(m.group(5))
+                if m.group(6):
+                    snap["eta"] = m.group(6)
+        else:
+            matches = list(X265_PROGRESS_RE.finditer(tail))
+            if matches:
+                m = matches[-1]
+                snap["frames"] = int(m.group(1))
+                snap["fps"] = float(m.group(2))
+                snap["kbps"] = float(m.group(3))
+    return snap
+
+
 def handle_client(conn: socket.socket, addr, x265_bin: str, x264_bin: str, stage_root: Path, keep: bool) -> None:
     enable_keepalive(conn)
-    print(f"[encode_server] Connected from {addr[0]}:{addr[1]}", flush=True)
     header_raw = recv_line(conn)
     header = json.loads(header_raw.decode("utf-8"))
+    if header.get("status"):
+        try:
+            snap = get_status_snapshot()
+            conn.sendall((json.dumps(snap) + "\n").encode("utf-8"))
+        finally:
+            conn.close()
+        return
+
+    print(f"[encode_server] Connected from {addr[0]}:{addr[1]}", flush=True)
     ack_token = header.get("ack")
     if isinstance(ack_token, str) and ack_token:
         stop_caffeinate(ACK_CAFFEINATE.pop(ack_token, None))
@@ -171,69 +243,87 @@ def handle_client(conn: socket.socket, addr, x265_bin: str, x264_bin: str, stage
     rc = 1
     ack_token = ""
     caffeinate_proc = None
-    try:
-        caffeinate_proc = start_caffeinate()
-        with log_file.open("wb") as lf:
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=lf, stderr=subprocess.STDOUT)
-            assert proc.stdin is not None
-            try:
-                while True:
-                    n = conn.recv_into(view)
-                    if n == 0:
-                        break
-                    proc.stdin.write(view[:n])
-                    total_in += n
-            except BrokenPipeError:
-                print(f"[encode_server] {codec} closed stdin early", flush=True)
-            finally:
-                try:
-                    proc.stdin.close()
-                except BrokenPipeError:
-                    pass
-            rc = proc.wait()
-
-        dt = time.monotonic() - t0
-        out_bytes = out_video.stat().st_size if out_video.exists() else 0
-        csv_bytes = out_csv.stat().st_size if (out_csv is not None and out_csv.exists()) else 0
-        encoded_frames = parse_x264_encoded_frames(log_file) if codec == "x264" else None
-        print(
-            f"[encode_server] Finished '{job}' ({codec}): exit={rc}, in={total_in/1e9:.2f}GB, "
-            f"out={out_bytes/1e9:.2f}GB, csv={csv_bytes}B, frames={encoded_frames}, time={dt:.1f}s",
-            flush=True,
-        )
-
-        ack_token = secrets.token_hex(16)
-        resp_obj = {
-            "codec": codec,
-            "exit": rc,
-            "output_bytes": out_bytes,
-            "hevc_bytes": out_bytes if codec == "x265_mv" else 0,
-            "csv_bytes": csv_bytes,
-            "ack_token": ack_token,
-        }
-        if encoded_frames is not None:
-            resp_obj["encoded_frames"] = encoded_frames
-        resp = json.dumps(resp_obj) + "\n"
-
+    with ENCODE_LOCK:
+        with STATUS_LOCK:
+            CURRENT_STATUS.clear()
+            CURRENT_STATUS.update({
+                "state": "encoding",
+                "job": job,
+                "codec": codec,
+                "_log_file": log_file,
+                "_out_video": out_video,
+                "_t0": t0,
+            })
         try:
-            conn.sendall(resp.encode("utf-8"))
-            if out_bytes > 0:
-                send_file(conn, out_video)
-            if out_csv is not None and csv_bytes > 0:
-                send_file(conn, out_csv)
-            if not keep and rc == 0:
-                PENDING_ACKS[ack_token] = stage_dir
-                ACK_CAFFEINATE[ack_token] = start_caffeinate(ACK_CAFFEINATE_SECONDS)
-                print(f"[encode_server] Sent output; awaiting ACK token {ack_token[:8]}... before cleanup", flush=True)
-        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
-            print(f"[encode_server] Client connection lost before transfer finished ({exc}); keeping {stage_dir}", flush=True)
-    finally:
-        stop_caffeinate(caffeinate_proc)
-        conn.close()
-        if not keep and rc == 0 and ack_token in PENDING_ACKS:
-            pass
-        else:
-            print(f"[encode_server] KEEPING stage={stage_dir}", flush=True)
+            caffeinate_proc = start_caffeinate()
+            with log_file.open("wb") as lf:
+                proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=lf, stderr=subprocess.STDOUT)
+                assert proc.stdin is not None
+                try:
+                    while True:
+                        n = conn.recv_into(view)
+                        if n == 0:
+                            break
+                        proc.stdin.write(view[:n])
+                        total_in += n
+                except BrokenPipeError:
+                    print(f"[encode_server] {codec} closed stdin early", flush=True)
+                finally:
+                    try:
+                        proc.stdin.close()
+                    except BrokenPipeError:
+                        pass
+                rc = proc.wait()
+
+            dt = time.monotonic() - t0
+            out_bytes = out_video.stat().st_size if out_video.exists() else 0
+            csv_bytes = out_csv.stat().st_size if (out_csv is not None and out_csv.exists()) else 0
+            encoded_frames = parse_x264_encoded_frames(log_file) if codec == "x264" else None
+            print(
+                f"[encode_server] Finished '{job}' ({codec}): exit={rc}, in={total_in/1e9:.2f}GB, "
+                f"out={out_bytes/1e9:.2f}GB, csv={csv_bytes}B, frames={encoded_frames}, time={dt:.1f}s",
+                flush=True,
+            )
+
+            ack_token = secrets.token_hex(16)
+            resp_obj = {
+                "codec": codec,
+                "exit": rc,
+                "output_bytes": out_bytes,
+                "hevc_bytes": out_bytes if codec == "x265_mv" else 0,
+                "csv_bytes": csv_bytes,
+                "ack_token": ack_token,
+            }
+            if encoded_frames is not None:
+                resp_obj["encoded_frames"] = encoded_frames
+            resp = json.dumps(resp_obj) + "\n"
+
+            with STATUS_LOCK:
+                CURRENT_STATUS.clear()
+                CURRENT_STATUS.update({"state": "sending", "job": job, "codec": codec, "output_bytes": out_bytes})
+
+            try:
+                conn.sendall(resp.encode("utf-8"))
+                if out_bytes > 0:
+                    send_file(conn, out_video)
+                if out_csv is not None and csv_bytes > 0:
+                    send_file(conn, out_csv)
+                if not keep and rc == 0:
+                    PENDING_ACKS[ack_token] = stage_dir
+                    ACK_CAFFEINATE[ack_token] = start_caffeinate(ACK_CAFFEINATE_SECONDS)
+                    print(f"[encode_server] Sent output; awaiting ACK token {ack_token[:8]}... before cleanup", flush=True)
+            except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+                print(f"[encode_server] Client connection lost before transfer finished ({exc}); keeping {stage_dir}", flush=True)
+        finally:
+            with STATUS_LOCK:
+                CURRENT_STATUS.clear()
+                CURRENT_STATUS["state"] = "idle"
+            stop_caffeinate(caffeinate_proc)
+            conn.close()
+            if not keep and rc == 0 and ack_token in PENDING_ACKS:
+                pass
+            else:
+                print(f"[encode_server] KEEPING stage={stage_dir}", flush=True)
 
 
 def main() -> int:
@@ -259,8 +349,7 @@ def main() -> int:
         flush=True,
     )
 
-    while True:
-        conn, addr = srv.accept()
+    def _serve(conn, addr):
         try:
             handle_client(conn, addr, args.x265, args.x264, stage_root, args.keep)
         except Exception as exc:
@@ -269,6 +358,10 @@ def main() -> int:
                 conn.close()
             except Exception:
                 pass
+
+    while True:
+        conn, addr = srv.accept()
+        threading.Thread(target=_serve, args=(conn, addr), daemon=True).start()
 
 
 if __name__ == "__main__":

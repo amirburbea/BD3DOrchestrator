@@ -16,6 +16,7 @@
   <ItemGroup>
     <!-- Embedded so windows can use it as Icon="app.ico". -->
     <Resource Include="app.ico" />
+    <EmbeddedResource Include="Templates\remote_encode.ps1" />
   </ItemGroup>
 
   <ItemGroup>
