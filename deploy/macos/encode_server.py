@@ -23,7 +23,7 @@ ACK_CAFFEINATE_SECONDS = 300
 
 
 def start_caffeinate(timeout_s: int = 0) -> subprocess.Popen:
-    args = ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())]
+    args = ["/usr/bin/caffeinate", "-ims", "-w", str(os.getpid())]
     if timeout_s > 0:
         args += ["-t", str(timeout_s)]
     return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
