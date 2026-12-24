@@ -105,6 +105,7 @@ public sealed class JobRunner(
         StereoStyle stereoStyle = job.StereoStyle;
         bool isMvHevc = stereoStyle.IsMvHevc;
         bool applyAvsTweak = job.ApplyAvsTweak;
+        bool enableRskip = isMvHevc && job.EnableRskip;
         decimal mvHevcCrf = job.UseExtraQuality ? profile.Hevc.MvHevc.ExtraQualityCrf : profile.Hevc.MvHevc.Crf;
         string stealPath = job.StealPath.Trim();
         bool stealAudio = !isMvHevc && !string.IsNullOrEmpty(stealPath) && job.StealAudio;
@@ -285,7 +286,7 @@ public sealed class JobRunner(
         }
         if (isMvHevc)
         {
-            pipeline.PatchForMvHevc(projectFolder, mvHevcCrf, stereoStyle);
+            pipeline.PatchForMvHevc(projectFolder, mvHevcCrf, stereoStyle, enableRskip);
         }
         else if (!string.IsNullOrWhiteSpace(settings.RemoteEncoderHost))
         {
@@ -297,6 +298,10 @@ public sealed class JobRunner(
             if (isMvHevc)
             {
                 record += $"encoder=x265_mvhevc{Environment.NewLine}mvhevc_crf={EncodeProfile.FormatCrf(mvHevcCrf)}{Environment.NewLine}";
+                if (enableRskip)
+                {
+                    record += $"enable_rskip=true{Environment.NewLine}";
+                }
             }
             else if (crfOverride is { } recordedCrf)
             {

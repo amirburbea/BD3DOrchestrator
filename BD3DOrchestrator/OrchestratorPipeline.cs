@@ -485,7 +485,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
     /// <c>avs2yuv64.exe | x265_mv_x64.exe</c> (preserving BD3D2MK3D's exact <c>SelectEven</c>/<c>SelectOdd</c> eye order),
     /// and updates <c>__TAGS_3D.xml</c> + the video track name in <c>__MUX_3D_OPTIONS.json</c>.
     /// </summary>
-    public void PatchForMvHevc(string projectMkv3dDir, decimal crf, StereoStyle stereoStyle)
+    public void PatchForMvHevc(string projectMkv3dDir, decimal crf, StereoStyle stereoStyle, bool enableRskip = false)
     {
         string mvConfigPath = Path.Combine(projectMkv3dDir, "mv_config.cfg");
         fileSystem.WriteAllText(mvConfigPath, "--num-views 2\r\n--format 2\r\n--input -\r\n");
@@ -496,6 +496,13 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string formattedCrf = EncodeProfile.FormatCrf(crf);
         string flags = profile.Hevc.MvHevc.Flags
             .Replace("{quality}", formattedCrf);
+        if (enableRskip)
+        {
+            flags = Regex.IsMatch(flags, @"--rskip\s+\S+", RegexOptions.IgnoreCase)
+                ? Regex.Replace(flags, @"--rskip\s+\S+", "--rskip 1", RegexOptions.IgnoreCase)
+                : $"{flags} --rskip 1";
+            logger.Log("[MV-HEVC] EnableRskip checked: using --rskip 1 (faster, slightly softer dark scenes).");
+        }
         string remoteHost = settings.RemoteEncoderHost.Trim();
         bool useRemote = !string.IsNullOrEmpty(remoteHost);
         string encodeBlock;

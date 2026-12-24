@@ -50,6 +50,16 @@ public sealed class Job : ObservableObject
     }
 
     /// <summary>
+    /// MV-HEVC only: opt in to x265 early recursion skip (<c>--rskip 1</c>) instead of the default <c>--rskip 0</c>.
+    /// Roughly 25–30% faster and lighter on CPU, with slightly softer dark/low-contrast scenes.
+    /// </summary>
+    public bool EnableRskip
+    {
+        get;
+        set => this.SetField(ref field, value);
+    }
+
+    /// <summary>
     /// Optional .mkv or .mks file to steal audio and/or subtitle tracks from.
     /// </summary>
     public string StealPath

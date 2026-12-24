@@ -52,6 +52,11 @@ public sealed class JobEditorViewModel : ObservableObject
     public bool IsExtraQualityAvailable => this.Job.StereoStyle.IsMvHevc || this._profile.ExtraQualityCrf is not null;
 
     /// <summary>
+    /// True when the selected 3D format is MV-HEVC (used to show MV-HEVC-only options).
+    /// </summary>
+    public bool IsMvHevc => this.Job.StereoStyle.IsMvHevc;
+
+    /// <summary>
     /// Stealing tracks from a previous encode is disabled for MV-HEVC.
     /// </summary>
     public bool IsStealAvailable => !this.Job.StereoStyle.IsMvHevc;
@@ -102,6 +107,7 @@ public sealed class JobEditorViewModel : ObservableObject
         this.Job = new() { StereoStyle = this._profile.DefaultStereoStyle };
         this.OnPropertyChanged(nameof(this.IsExtraQualityAvailable));
         this.OnPropertyChanged(nameof(this.ExtraQualityLabel));
+        this.OnPropertyChanged(nameof(this.IsMvHevc));
         this.OnPropertyChanged(nameof(this.IsStealAvailable));
     }
 
@@ -117,6 +123,7 @@ public sealed class JobEditorViewModel : ObservableObject
         }
         this.OnPropertyChanged(nameof(this.IsExtraQualityAvailable));
         this.OnPropertyChanged(nameof(this.ExtraQualityLabel));
+        this.OnPropertyChanged(nameof(this.IsMvHevc));
         this.OnPropertyChanged(nameof(this.IsStealAvailable));
     }
 }

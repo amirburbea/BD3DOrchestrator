@@ -6,6 +6,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DataContext="{d:DesignInstance {x:Type local:JobEditorViewModel}}">
     <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <local:IsNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" Invert="True" />
         <local:StereoStyleLabelConverter x:Key="StereoStyleLabelConverter" />
         <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
@@ -65,6 +66,10 @@
                           IsEnabled="{Binding IsExtraQualityAvailable}"
                           Content="{Binding ExtraQualityLabel}"
                           ToolTip="One CRF step below the default; all other settings stay the same."/>
+                <CheckBox IsChecked="{Binding Job.EnableRskip}"
+                          Visibility="{Binding IsMvHevc, Converter={StaticResource BooleanToVisibilityConverter}}"
+                          Content="Enable early recursion skip (--rskip 1): ~25–30% faster, slightly softer dark scenes"
+                          ToolTip="Overrides the profile's --rskip 0 with --rskip 1 so x265 bails out early on block splitting. Saves ~25–35% encode time and CPU load, at the cost of slightly softer low-contrast/dark scenes and dependent-view detail."/>
             </StackPanel>
         </Border>
         <!-- Steal Tracks from Previous Encode -->

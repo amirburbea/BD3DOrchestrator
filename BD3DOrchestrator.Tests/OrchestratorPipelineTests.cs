@@ -697,4 +697,37 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(cmd).Contains("--rskip 0");
         await Assert.That(cmd).Contains("--pbratio 1.15");
     }
+
+    [Test]
+    public async Task PatchForMvHevc_EnableRskip_ReplacesRskip0WithRskip1()
+    {
+        FakeFileSystem fs = new();
+        fs.AddFile(@"P:\Proj\MKV3D\__ENCODE_3D.cmd", "@echo on\r\n\"x264.exe\" old\r\n@echo off\r\n");
+        fs.AddFile(@"P:\Proj\MKV3D\__TAGS_3D.xml", "<Tags><Tag><Simple><Name>ENCODER</Name><String>old</String></Simple><Simple><Name>ENCODER_SETTINGS</Name><String>old</String></Simple></Tag></Tags>");
+        fs.AddFile(@"C:\app\profile.json", """
+            {
+              "Hevc": {
+                "MvHevc": {
+                  "Crf": 18.45,
+                  "Flags": "--preset medium --crf {quality} --rskip 0 --pbratio 1.15"
+                }
+              }
+            }
+            """);
+        EncodeProfile profile = new(new() { ProfilePath = @"C:\app\profile.json" }, fs);
+        OrchestratorPipeline pipeline = new(
+            new() { ToolsetDirectory = @"C:\BD3D\toolset", FfmpegExecutable = @"C:\tools\ffmpeg.exe" },
+            profile,
+            new FakeMessageLogger(),
+            fs,
+            new FakeProcessRunner());
+
+        pipeline.PatchForMvHevc(ProjectDir, profile.Hevc.MvHevc.Crf, StereoStyle.MvHevc, enableRskip: true);
+
+        string cmd = fs.ReadAllText(@"P:\Proj\MKV3D\__ENCODE_3D.cmd");
+        await Assert.That(cmd).Contains("--rskip 1");
+        await Assert.That(cmd).DoesNotContain("--rskip 0");
+        await Assert.That(cmd).Contains("--crf 18.45");
+        await Assert.That(cmd).Contains("--pbratio 1.15");
+    }
 }
