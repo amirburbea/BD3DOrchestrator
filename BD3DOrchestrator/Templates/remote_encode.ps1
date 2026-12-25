@@ -61,7 +61,7 @@ function Poll-RemoteProgress([Nullable[int]]$totalFrames) {
                     $remS = [math]::Max(0, ($tot - $frames) / $fps)
                     $etaStr = " | ETA $([TimeSpan]::FromSeconds($remS).ToString('hh\:mm\:ss'))"
                 }
-                Write-Progress -Id 1 -Activity "{{TAG}} $($st.job)" -Status "$frames / $tot frames ($('{0:N2}' -f $fps) fps, $('{0:N0}' -f $kbps) kb/s, ${mb} MB)$etaStr" -PercentComplete $pct
+                Write-Progress -Id 1 -Activity "{{TAG}} $($st.job)" -Status "$frames frames of $tot ($('{0:N2}' -f $fps) fps, $('{0:N0}' -f $kbps) kb/s, ${mb} MB)$etaStr" -PercentComplete $pct
             } elseif ($frames -gt 0) {
                 Write-Progress -Id 1 -Activity "{{TAG}} $($st.job)" -Status "$frames frames ($('{0:N2}' -f $fps) fps, $('{0:N0}' -f $kbps) kb/s, ${mb} MB)"
             } else {
@@ -98,12 +98,21 @@ try {
     $proc = [Diagnostics.Process]::Start($psi)
 
     $expectedFrames = $null
-    $stderrTask = $proc.StandardError.ReadToEndAsync()
+    $stderrBuf = [Text.StringBuilder]::new()
+    $stderrLineTask = $proc.StandardError.ReadLineAsync()
     $copyTask = $proc.StandardOutput.BaseStream.CopyToAsync($net, 4MB)
     while (-not $copyTask.Wait(5000)) {
-        if ($null -eq $expectedFrames -and $stderrTask.IsCompleted) {
-            $tmpErr = $stderrTask.GetAwaiter().GetResult()
-            if ($tmpErr -match '(\d+)\s+frames') { $expectedFrames = [int]$Matches[1] }
+        while ($null -ne $stderrLineTask -and $stderrLineTask.IsCompleted) {
+            $errLine = $stderrLineTask.GetAwaiter().GetResult()
+            if ($null -eq $errLine) {
+                $stderrLineTask = $null
+                break
+            }
+            [void]$stderrBuf.AppendLine($errLine)
+            if ($null -eq $expectedFrames -and $errLine -match '(\d+)\s+frames') {
+                $expectedFrames = [int]$Matches[1]
+            }
+            $stderrLineTask = $proc.StandardError.ReadLineAsync()
         }
         Poll-RemoteProgress $expectedFrames
     }
@@ -112,14 +121,20 @@ try {
     Log-Msg "{{TAG}} Y4M CopyTo complete; shutting down send side."
     $tcp.Client.Shutdown([Net.Sockets.SocketShutdown]::Send)
     $proc.WaitForExit()
-    $avsStderr = $stderrTask.GetAwaiter().GetResult()
-    if ($avsStderr) { Log-Msg $avsStderr.Trim() }
+    while ($null -ne $stderrLineTask) {
+        $errLine = $stderrLineTask.GetAwaiter().GetResult()
+        if ($null -eq $errLine) { break }
+        [void]$stderrBuf.AppendLine($errLine)
+        if ($null -eq $expectedFrames -and $errLine -match '(\d+)\s+frames') {
+            $expectedFrames = [int]$Matches[1]
+        }
+        $stderrLineTask = $proc.StandardError.ReadLineAsync()
+    }
+    $avsStderr = $stderrBuf.ToString().Trim()
+    if ($avsStderr) { Log-Msg $avsStderr }
     Log-Msg "{{TAG}} avs2yuv64 exited with code $($proc.ExitCode)."
     if ($proc.ExitCode -ne 0) {
         throw "avs2yuv64 exited with code $($proc.ExitCode); aborting so truncated output is never muxed."
-    }
-    if ($avsStderr -match '(\d+)\s+frames') {
-        $expectedFrames = [int]$Matches[1]
     }
 
     Log-Msg "{{TAG}} Waiting for remote {{ENC_NAME}} to finish..."
