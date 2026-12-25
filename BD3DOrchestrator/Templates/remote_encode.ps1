@@ -53,7 +53,9 @@ function Poll-RemoteProgress([Nullable[int]]$totalFrames) {
             $tot = if ($null -ne $st.total_frames -and [int]$st.total_frames -gt 0) { [int]$st.total_frames } elseif ($null -ne $totalFrames -and $totalFrames -gt 0) { $totalFrames } else { $null }
             $mb = if ($null -ne $st.output_bytes) { [math]::Round([double]$st.output_bytes / 1MB, 0) } else { 0 }
             if ($null -ne $tot -and $tot -gt 0 -and $frames -gt 0) {
-                $pct = [math]::Min(100, [math]::Max(0, [int][math]::Round(($frames * 100.0) / $tot)))
+                $pctFloat = [math]::Min(100.0, [math]::Max(0.0, ($frames * 100.0) / $tot))
+                $pct = [int][math]::Round($pctFloat)
+                $pctText = '{0:N1}%' -f $pctFloat
                 $etaStr = ''
                 if ($st.eta) {
                     $etaStr = " | ETA $($st.eta)"
@@ -61,7 +63,7 @@ function Poll-RemoteProgress([Nullable[int]]$totalFrames) {
                     $remS = [math]::Max(0, ($tot - $frames) / $fps)
                     $etaStr = " | ETA $([TimeSpan]::FromSeconds($remS).ToString('hh\:mm\:ss'))"
                 }
-                Write-Progress -Id 1 -Activity "{{TAG}} $($st.job)" -Status "$frames frames of $tot ($('{0:N2}' -f $fps) fps, $('{0:N0}' -f $kbps) kb/s, ${mb} MB)$etaStr" -PercentComplete $pct
+                Write-Progress -Id 1 -Activity "{{TAG}} $($st.job)" -Status "$frames frames of $tot [$pctText] ($('{0:N2}' -f $fps) fps, $('{0:N0}' -f $kbps) kb/s, ${mb} MB)$etaStr" -PercentComplete $pct
             } elseif ($frames -gt 0) {
                 Write-Progress -Id 1 -Activity "{{TAG}} $($st.job)" -Status "$frames frames ($('{0:N2}' -f $fps) fps, $('{0:N0}' -f $kbps) kb/s, ${mb} MB)"
             } else {
