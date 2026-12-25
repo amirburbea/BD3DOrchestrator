@@ -247,7 +247,7 @@ public sealed class OrchestratorPipelineTests
         FakeFileSystem fs = new();
         fs.AddFile(MuxJson, """["--output","x.mkv","track1.ac3"]""");
         fs.AddFile(@"M:\Movie.Commentary.ec3");
-        fs.AddFile(@"M:\Movie.fre.srt");
+        fs.AddFile(@"M:\Movie.fre.srt", "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n");
         OrchestratorPipeline pipeline = CreatePipeline(fs);
 
         pipeline.UpdateMuxJson(ProjectDir, null, [@"M:\Movie.Commentary.ec3", @"M:\Movie.fre.srt", @"M:\Missing.eng.srt"]);
@@ -729,5 +729,48 @@ public sealed class OrchestratorPipelineTests
         await Assert.That(cmd).DoesNotContain("--rskip 0");
         await Assert.That(cmd).Contains("--crf 18.45");
         await Assert.That(cmd).Contains("--pbratio 1.15");
+    }
+
+    [Test]
+    public async Task UpdateMuxJson_DropsZeroByteSubtitleTracksAndKeepsEmbeddedSrtMks()
+    {
+        FakeFileSystem fs = new();
+        string jsonPath = MuxJson;
+        string dir = System.IO.Path.GetDirectoryName(jsonPath)!;
+        fs.AddFile(jsonPath, """
+            [
+              "--title", "Puss In Boots (2011)",
+              "--output", "out.mkv",
+              "--track-name", "0:English 2D (BD SUP)",
+              "--language", "0:eng",
+              "--default-track", "0:no",
+              "--forced-track", "0:no",
+              "--sync", "0:0",
+              "--compression", "0:none",
+              "MKV3D.track_3_eng.sup",
+              "--track-name", "0:English 2D (BD SUP)",
+              "--language", "0:eng",
+              "--default-track", "0:no",
+              "--forced-track", "0:no",
+              "--sync", "0:0",
+              "--compression", "0:none",
+              "MKV3D.track_4_eng.sup",
+              "MKV3D_3D.265"
+            ]
+            """);
+        fs.AddFile(System.IO.Path.Combine(dir, "MKV3D.track_3_eng.sup"), "");
+        fs.AddFile(System.IO.Path.Combine(dir, "MKV3D.track_4_eng.sup"), "");
+        fs.AddFile(System.IO.Path.Combine(dir, "embedded_srt.mks"), "non-empty-mks");
+        OrchestratorPipeline pipeline = CreatePipeline(fs);
+
+        bool ok = pipeline.UpdateMuxJson(ProjectDir, null, [], [System.IO.Path.Combine(dir, "embedded_srt.mks")]);
+
+        await Assert.That(ok).IsTrue();
+        string updated = fs.ReadAllText(jsonPath);
+        await Assert.That(updated).DoesNotContain("MKV3D.track_3_eng.sup");
+        await Assert.That(updated).DoesNotContain("MKV3D.track_4_eng.sup");
+        await Assert.That(updated).DoesNotContain("English 2D (BD SUP)");
+        await Assert.That(updated).Contains("MKV3D_3D.265");
+        await Assert.That(updated).Contains("embedded_srt.mks");
     }
 }

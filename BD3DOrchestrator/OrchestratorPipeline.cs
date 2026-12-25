@@ -1041,6 +1041,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
                     arguments.Add(Path.GetFileName(destMks));
                 }
             }
+            RemoveEmptySubtitleTracks(arguments, projectMkv3dDir);
             string outputJson = JsonSerializer.Serialize(arguments, _writeOptions);
             fileSystem.WriteAllText(jsonPath, outputJson);
             logger.Log($"[Mux Options] Successfully updated {Path.GetFileName(jsonPath)} with audio and companion tracks!");
@@ -1050,6 +1051,47 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         {
             logger.Log($"[Mux Options] Error updating JSON options {Path.GetFileName(jsonPath)}: {ex.Message}");
             return false;
+        }
+    }
+
+    private static readonly HashSet<string> _subtitleExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".sup", ".sub", ".idx", ".srt", ".ass"
+    };
+
+    private static readonly HashSet<string> _trackOptionFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "--track-name", "--language", "--default-track", "--forced-track",
+        "--sync", "--compression", "--sub-charset", "--cues", "--subtitle-tracks"
+    };
+
+    private void RemoveEmptySubtitleTracks(List<string> arguments, string projectMkv3dDir)
+    {
+        for (int i = 0; i < arguments.Count; i++)
+        {
+            string tok = arguments[i];
+            if (string.IsNullOrEmpty(tok) || tok.StartsWith('-'))
+            {
+                continue;
+            }
+            string ext = Path.GetExtension(tok);
+            if (!_subtitleExtensions.Contains(ext))
+            {
+                continue;
+            }
+            string fullPath = Path.IsPathRooted(tok) ? tok : Path.Combine(projectMkv3dDir, tok);
+            if (!fileSystem.FileExists(fullPath) || fileSystem.GetFileLength(fullPath) != 0)
+            {
+                continue;
+            }
+            int start = i;
+            while (start >= 2 && _trackOptionFlags.Contains(arguments[start - 2]))
+            {
+                start -= 2;
+            }
+            arguments.RemoveRange(start, i - start + 1);
+            logger.Log($"[Mux Options] Dropped 0-byte subtitle track: {tok}");
+            i = start - 1;
         }
     }
 }
