@@ -99,7 +99,7 @@ try {
     $psi.RedirectStandardError = $true
     $proc = [Diagnostics.Process]::Start($psi)
 
-    $expectedFrames = $null
+    $expectedFrames = {{EXPECTED_FRAMES}}
     $stderrBuf = [Text.StringBuilder]::new()
     $stderrLineTask = $proc.StandardError.ReadLineAsync()
     $copyTask = $proc.StandardOutput.BaseStream.CopyToAsync($net, 4MB)

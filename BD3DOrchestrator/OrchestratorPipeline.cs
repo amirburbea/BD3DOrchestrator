@@ -512,7 +512,11 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
             int remotePort = settings.RemoteEncoderPort > 0 ? settings.RemoteEncoderPort : 5055;
             string jobName = Path.GetFileName(Path.GetDirectoryName(projectMkv3dDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? projectMkv3dDir);
             string remoteScriptPath = Path.Combine(projectMkv3dDir, "remote_mvhevc.ps1");
-            fileSystem.WriteAllText(remoteScriptPath, BuildRemoteMvHevcScript(remoteHost, remotePort, avs2yuvExe, flags, jobName));
+            string encodeCmdPreviewPath = Path.Combine(projectMkv3dDir, "__ENCODE_3D.cmd");
+            int? expectedFrames = fileSystem.FileExists(encodeCmdPreviewPath)
+                ? ParseExpectedFrames(fileSystem.ReadAllText(encodeCmdPreviewPath))
+                : null;
+            fileSystem.WriteAllText(remoteScriptPath, BuildRemoteMvHevcScript(remoteHost, remotePort, avs2yuvExe, flags, jobName, expectedFrames));
             encodeBlock =
                 $"set \"PATH={EscapeBatchArg(settings.ToolsetDirectory)};{EscapeBatchArg(pluginsDir)};%PATH%\"\r\n" +
                 "powershell -NoProfile -ExecutionPolicy Bypass -File \"remote_mvhevc.ps1\"";
@@ -619,7 +623,8 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string pluginsDir = Path.Combine(settings.ToolsetDirectory, "plugins64bit");
         string jobName = Path.GetFileName(Path.GetDirectoryName(projectMkv3dDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? projectMkv3dDir);
         string remoteScriptPath = Path.Combine(projectMkv3dDir, "remote_x264.ps1");
-        fileSystem.WriteAllText(remoteScriptPath, BuildRemoteEncodeScript(remoteHost, remotePort, avs2yuvExe, "x264", flags, jobName, qpfileText));
+        int? expectedFrames = ParseExpectedFrames(cmd);
+        fileSystem.WriteAllText(remoteScriptPath, BuildRemoteEncodeScript(remoteHost, remotePort, avs2yuvExe, "x264", flags, jobName, qpfileText, expectedFrames));
 
         string encodeBlock =
             $"set \"PATH={EscapeBatchArg(settings.ToolsetDirectory)};{EscapeBatchArg(pluginsDir)};%PATH%\"\r\n" +
@@ -645,8 +650,14 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         logger.Log($"[Remote x264] Rewrote __ENCODE_3D.cmd for native remote x264 encode on {remoteHost}:{remotePort}.");
     }
 
-    private static string BuildRemoteMvHevcScript(string host, int port, string avs2yuvExe, string flags, string jobName)
-        => BuildRemoteEncodeScript(host, port, avs2yuvExe, "x265_mv", flags, jobName, qpfile: null);
+    private static int? ParseExpectedFrames(string cmd)
+    {
+        Match m = Regex.Match(cmd, @"--frames\s+(\d+)", RegexOptions.IgnoreCase);
+        return m.Success && int.TryParse(m.Groups[1].Value, out int n) && n > 0 ? n : null;
+    }
+
+    private static string BuildRemoteMvHevcScript(string host, int port, string avs2yuvExe, string flags, string jobName, int? expectedFrames = null)
+        => BuildRemoteEncodeScript(host, port, avs2yuvExe, "x265_mv", flags, jobName, qpfile: null, expectedFrames);
 
     private static readonly Lazy<string> _remoteEncodeTemplate = new(LoadRemoteEncodeTemplate);
 
@@ -659,7 +670,7 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         return reader.ReadToEnd();
     }
 
-    private static string BuildRemoteEncodeScript(string host, int port, string avs2yuvExe, string codec, string flags, string jobName, string? qpfile)
+    private static string BuildRemoteEncodeScript(string host, int port, string avs2yuvExe, string codec, string flags, string jobName, string? qpfile, int? expectedFrames = null)
     {
         bool isX264 = codec.Equals("x264", StringComparison.OrdinalIgnoreCase);
         string headerJson = isX264
@@ -672,11 +683,15 @@ public partial class OrchestratorPipeline(AppSettings settings, IEncodeProfile p
         string logFile = isX264 ? "remote_x264.log" : "remote_mvhevc.log";
         string tag = isX264 ? "[Remote x264]" : "[Remote MV-HEVC]";
         string encName = isX264 ? "x264" : "x265_mv";
+        string expectedFramesLiteral = expectedFrames.HasValue
+            ? expectedFrames.Value.ToString(CultureInfo.InvariantCulture)
+            : "$null";
         return _remoteEncodeTemplate.Value
             .Replace("{{REMOTE_HOST}}", psHost, StringComparison.Ordinal)
             .Replace("{{REMOTE_PORT}}", port.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("{{AVS2YUV_EXE}}", psExe, StringComparison.Ordinal)
             .Replace("{{HEADER_JSON}}", psHeader, StringComparison.Ordinal)
+            .Replace("{{EXPECTED_FRAMES}}", expectedFramesLiteral, StringComparison.Ordinal)
             .Replace("{{OUT_FILE}}", outFile, StringComparison.Ordinal)
             .Replace("{{LOG_FILE}}", logFile, StringComparison.Ordinal)
             .Replace("{{TAG}}", tag, StringComparison.Ordinal)
